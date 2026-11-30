@@ -71,10 +71,12 @@ gantt
 
 **Objectif :** VMHub devient une plateforme multi-hyperviseurs, avec le versioning dans l'interface.
 
+> Stockage et réseaux sont **obligatoires** : ils font partie des fonctions attendues d'une plateforme de gestion (parcours A), que VMHub couvre aussi. Une version simple suffit : lister, et créer un pool ou un réseau NAT.
+
 Dans cet ordre :
 
 1. **Server + Agent** : API Agent, enrôlement par jeton, mTLS, API REST du Server, authentification
-2. **Gestion** : tableau de bord des nœuds, cycle de vie des VM, modèles de VM, console (noVNC), supervision
+2. **Gestion** : tableau de bord des nœuds, cycle de vie des VM, modèles de VM, console (noVNC), stockage et réseaux (version simple), supervision
 3. **`node-02`** créé par VMHub sur `node-01`, puis enrôlé
 4. **Versioning dans l'interface** : graphe en direct, vignettes, chrono
 5. **Multi-hyperviseur** : `remote`, `push`, `pull`, `clone`, `fork` entre `node-01` et `node-02`
@@ -87,12 +89,11 @@ Dans cet ordre :
 
 Ces fonctionnalités ont été **sorties du périmètre obligatoire** pour tenir le délai. Elles sont prises **dans cet ordre de priorité** :
 
-1. Stockage et réseaux (listes et création simple) — renforce l'aspect « à la Proxmox »
-2. Pull requests de VM
-3. CI de VM (`.vmgit-ci.yml`)
-4. `bisect`
-5. `commit --with-ram`, puis `rewind`
-6. Hooks `pre-commit`, tests de chaos, `stash`, `cherry-pick`, `gc`, `run --ephemeral`
+1. Pull requests de VM
+2. CI de VM (`.vmgit-ci.yml`)
+3. `bisect`
+4. `commit --with-ram`, puis `rewind`
+5. Hooks `pre-commit`, tests de chaos, `stash`, `cherry-pick`, `gc`, `run --ephemeral`
 
 Ce qui n'est pas fait est listé honnêtement dans les **limites connues** du README.
 

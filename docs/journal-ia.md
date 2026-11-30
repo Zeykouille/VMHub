@@ -14,6 +14,6 @@
 
 ## Sessions
 
-| Date | Membre | Outil / modèle | Agents ou sous-agents (mission) | Tâche / issue | Tokens | Coût | Réel / estimé |
-|---|---|---|---|---|---|---|---|
-| 2026-11-30 | *(membre 1)* | Claude Code (Claude Opus 5.5) | — | Choix du sujet, cadrage, README, méthode de travail, roadmap, création des issues | non disponible | inclus dans l'abonnement | estimé |
+| Date | Membre | Outil / modèle | Rôle de l'outil | Agents ou sous-agents (mission) | Exécutions | Tâche / issue | Tokens | Coût | Réel / estimé |
+|---|---|---|---|---|---|---|---|---|---|
+| 2026-11-30 | *(membre 1)* | Claude Code (Claude Opus 5.5) | Assistant de cadrage et de documentation | — | 1 session | Choix du sujet, cadrage, README, méthode de travail, roadmap, création des issues | non disponible | inclus dans l'abonnement | estimé |
