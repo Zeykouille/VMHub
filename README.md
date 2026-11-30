@@ -1,8 +1,8 @@
-# VMHub — le GitHub des machines virtuelles
+# VMHub — plateforme de virtualisation KVM versionnée
 
 > **TP final — Développement d'une solution basée sur KVM · Parcours B (composant alternatif)**
 >
-> VMHub apporte le modèle de Git aux machines virtuelles KVM : `commit`, `branch`, `checkout`, `diff`, mais aussi `push`/`pull` entre hyperviseurs, `fork`, pull requests, CI et retour dans le temps.
+> VMHub est une petite plateforme de virtualisation multi-hyperviseurs, dans l'esprit de Proxmox, avec une fonctionnalité que Proxmox n'a pas : **la gestion de versions des machines virtuelles façon Git**. `commit`, `branch`, `checkout`, `diff`, `push`/`pull` entre hyperviseurs, `fork`, pull requests, CI et retour dans le temps.
 
 > **Statut : projet en cours de développement.** Ce README décrit la cible du projet. Les sections marquées *(à venir)* seront complétées au fil de l'avancement.
 
@@ -10,7 +10,8 @@
 [Méthode de travail](CONTRIBUTING.md) ·
 [Roadmap](docs/ROADMAP.md) ·
 [Infrastructure](docs/INFRASTRUCTURE.md) ·
-[Journal IA](docs/journal-ia.md)
+[Journal IA](docs/journal-ia.md) ·
+[Tableau de suivi](https://github.com/users/Zeykouille/projects/1)
 
 ---
 
@@ -34,9 +35,17 @@
 
 ## 1. Le concept
 
-libvirt sait faire des snapshots, mais ils sont **linéaires**, sans branches, sans diff de contenu, sans collaboration et sans relecture.
+VMHub se compose de trois pièces :
 
-VMHub remplace et étend la gestion des snapshots de `virsh` / libvirt avec un vrai modèle de gestion de versions :
+| Pièce | Rôle | Où |
+|---|---|---|
+| **VMHub Server** | Le « cerveau » : interface web, API, utilisateurs, rôles, journal d'audit, pull requests, CI | Serveur web public (VM Oracle Cloud, ARM) |
+| **VMHub Agent** | Les « mains » : exécute les ordres sur l'hyperviseur (libvirt, disques, `.vmgit/`) | Chaque hyperviseur KVM (`node-01`, `node-02`) |
+| **vmgit** | La ligne de commande, façon `git` | Sur un hyperviseur, ou sur un poste relié au serveur |
+
+**Côté plateforme**, VMHub gère plusieurs hyperviseurs depuis une seule interface : tableau de bord des nœuds, création et cycle de vie des VM, console dans le navigateur, stockage, réseaux, supervision.
+
+**Côté versioning**, libvirt sait faire des snapshots, mais ils sont **linéaires**, sans branches, sans diff de contenu, sans collaboration et sans relecture. VMHub remplace et étend cette gestion avec un vrai modèle de gestion de versions :
 
 ```bash
 vmgit init debian-lab                  # met la VM sous contrôle de version
@@ -47,7 +56,7 @@ vmgit checkout test-nginx              # la VM bascule sur la branche
 vmgit commit -m "nginx configuré"
 vmgit diff main test-nginx             # fichiers ajoutés / modifiés / supprimés DANS la VM
 vmgit checkout main                    # retour à l'état propre en ~1 seconde
-vmgit push serveur2 main               # envoi de la branche vers un autre hyperviseur
+vmgit push node-02 main                # envoi de la branche vers un autre hyperviseur
 ```
 
 **Cas d'usage phare — salle de TP :** l'enseignant prépare une VM et la publie. Chaque étudiant la *forke* en une seconde, travaille sur sa branche, puis ouvre une *pull request*. L'enseignant voit le diff, les captures d'écran et le résultat des tests avant de valider.
@@ -60,8 +69,8 @@ Les fonctionnalités sont organisées en **trois niveaux**. Un niveau n'est comm
 
 | Niveau | Objectif |
 |---|---|
-| **V1 — Socle** | Indispensable, doit fonctionner parfaitement |
-| **V2 — Plateforme** | La valeur ajoutée « GitHub pour VM » |
+| **V1 — Socle** | Versioning de VM complet en ligne de commande, sur un hyperviseur. Indispensable. |
+| **V2 — Plateforme** | Server + Agents : gestion multi-hyperviseurs, interface web, collaboration |
 | **V3 — Bonus** | Fonctionnalités avancées si le temps le permet |
 
 ### Module 1 — vmgit (cœur du versioning)
@@ -79,16 +88,29 @@ Les fonctionnalités sont organisées en **trois niveaux**. Un niveau n'est comm
 | `cherry-pick <fichier>` | Récupère un fichier précis depuis un autre commit | V3 |
 | `gc` / `squash` | Fusionne les chaînes de disques trop longues | V3 |
 
-### Module 2 — Remotes et multi-hyperviseur
+### Module 2 — Gestion de la plateforme (à la Proxmox)
 
 | Fonctionnalité | Description | Niveau |
 |---|---|---|
-| `remote add` | Déclare un autre hyperviseur KVM | V2 |
+| Enrôlement des nœuds | Un hyperviseur rejoint la plateforme en installant l'Agent avec un jeton à usage unique | V2 |
+| Tableau de bord | Liste des nœuds et de leurs VM, état, CPU, RAM, disque | V2 |
+| Cycle de vie des VM | Créer, démarrer, arrêter, redémarrer, supprimer | V2 |
+| Modèles de VM | Création d'une VM en un clic depuis un modèle (Alpine, Debian) | V2 |
+| Console | Écran de la VM dans le navigateur (noVNC) | V2 |
+| Stockage | Pools et volumes libvirt : liste, création, occupation | V2 |
+| Réseaux | Réseaux virtuels libvirt : liste, création, démarrage / arrêt | V2 |
+| Supervision | Graphiques en direct de la charge des nœuds et des VM, alertes simples | V2 |
+
+### Module 3 — Remotes et multi-hyperviseur
+
+| Fonctionnalité | Description | Niveau |
+|---|---|---|
+| `remote add` | Déclare un autre nœud comme remote | V2 |
 | `push` / `pull` | Envoie / récupère une branche (uniquement les couches manquantes) | V2 |
-| `clone` | Copie complète d'une VM versionnée depuis un remote | V2 |
+| `clone` | Copie complète d'une VM versionnée depuis un autre nœud | V2 |
 | `fork` | Clone instantané (*linked clone* qcow2) quasi gratuit en espace disque | V2 |
 
-### Module 3 — Pull requests de VM
+### Module 4 — Pull requests de VM
 
 | Fonctionnalité | Description | Niveau |
 |---|---|---|
@@ -96,7 +118,7 @@ Les fonctionnalités sont organisées en **trois niveaux**. Un niveau n'est comm
 | Relecture | Diff des fichiers, captures d'écran avant / après, statut de la CI | V2 |
 | Validation | Approbation réservée aux rôles autorisés, puis la branche devient `main` | V2 |
 
-### Module 4 — CI pour VM
+### Module 5 — CI pour VM
 
 | Fonctionnalité | Description | Niveau |
 |---|---|---|
@@ -106,7 +128,7 @@ Les fonctionnalités sont organisées en **trois niveaux**. Un niveau n'est comm
 | `bisect` | Trouve automatiquement le commit qui a cassé la CI | V3 |
 | Hooks `pre-commit` | Ex. : refuse un commit si la VM contient des clés privées ou des secrets | V3 |
 
-### Module 5 — Machine à remonter le temps et bac à sable
+### Module 6 — Machine à remonter le temps et bac à sable
 
 | Fonctionnalité | Description | Niveau |
 |---|---|---|
@@ -117,8 +139,9 @@ Les fonctionnalités sont organisées en **trois niveaux**. Un niveau n'est comm
 
 | Fonctionnalité | Niveau |
 |---|---|
+| Tableau de bord des nœuds et des VM | V2 |
+| Page de chaque VM : console, actions, onglet « Versions » | V2 |
 | Graphe des branches et commits mis à jour en direct | V2 |
-| Écran de la VM en direct dans le navigateur (noVNC) | V2 |
 | Vignette (capture d'écran) sur chaque commit, comparaison avant / après | V2 |
 | Chronomètre de chaque `checkout` | V2 |
 | Pages de pull requests et de résultats de CI | V2 |
@@ -127,68 +150,117 @@ Les fonctionnalités sont organisées en **trois niveaux**. Un niveau n'est comm
 
 ## 3. Architecture
 
+### Vue de déploiement
+
 ```mermaid
 flowchart TB
-    subgraph Clients
-        CLI["CLI vmgit<br/>(Typer)"]
-        WEB["Interface web<br/>graphe · écran VM · PR · CI"]
+    USERS["Utilisateurs<br/>formateur · membres du groupe<br/>(navigateur)"]
+
+    subgraph ORACLE["VM Oracle Cloud — Ubuntu ARM — IP publique — sans KVM"]
+        direction TB
+        CADDY["Caddy<br/>HTTPS :443"]
+        SERVER["VMHub Server<br/>FastAPI · interface web"]
+        SDB[("SQLite<br/>utilisateurs · rôles<br/>PR · CI · inventaire")]
+        SLOG[("Journal d'audit<br/>JSON Lines")]
+        WGS["WireGuard<br/>10.10.0.1 · :51820/udp"]
+        CADDY --> SERVER
+        SERVER --- SDB
+        SERVER --- SLOG
     end
 
-    API["API REST<br/>(FastAPI)<br/>authentification · rôles · audit"]
+    subgraph PC["PC physique — Ubuntu — 32 Go RAM — KVM natif"]
+        direction TB
+        subgraph N1["node-01 · 10.10.0.11"]
+            direction TB
+            A1["VMHub Agent"]
+            LV1["libvirt + KVM/QEMU"]
+            R1[("Dépôts .vmgit/<br/>disques qcow2")]
+            A1 --> LV1
+            A1 --- R1
+            VMA["VM de démo<br/>Alpine · Debian"]
+            LV1 --> VMA
+        end
+        subgraph N2["node-02 · 10.10.0.12 — VM imbriquée créée par VMHub"]
+            direction TB
+            A2["VMHub Agent"]
+            LV2["libvirt + KVM/QEMU"]
+            R2[("Dépôts .vmgit/<br/>disques qcow2")]
+            A2 --> LV2
+            A2 --- R2
+            VMB["VM de démo"]
+            LV2 --> VMB
+        end
+        LV1 -. "héberge" .-> N2
+    end
 
-    subgraph Cœur["Cœur VMHub (développé)"]
-        VCS["Moteur de versions<br/>commit · branch · checkout · gc"]
-        DIFF["Moteur de diff<br/>inspection des disques"]
-        REM["Remotes<br/>push · pull · fork"]
-        CI["CI / chaos / bisect"]
+    USERS -- "HTTPS" --> CADDY
+    SERVER == "ordres mTLS" ==> WGS
+    WGS == "tunnel WireGuard<br/>ouvert depuis le PC" ==> A1
+    WGS == "tunnel WireGuard" ==> A2
+    A1 -. "push / pull<br/>couches qcow2" .- A2
+```
+
+**Points clés :**
+
+- **Le serveur public ne fait tourner aucune VM.** Il n'a pas KVM (pas de virtualisation imbriquée chez Oracle), et il n'en a pas besoin : il ne fait que décider, afficher et journaliser.
+- **Les disques restent sur les hyperviseurs.** Toutes les opérations lourdes (commit, diff, push) sont exécutées localement par l'Agent, au plus près des disques.
+- **Le PC n'expose aucun port sur Internet.** C'est lui qui ouvre le tunnel WireGuard vers le serveur. Les Agents n'écoutent que sur l'interface WireGuard.
+- **`node-02` est créé par VMHub lui-même** sur `node-01`, avec la virtualisation imbriquée : on utilise notre outil pour monter notre propre labo.
+- Ajouter un hyperviseur = installer un Agent et l'enrôler. Le modèle est celui de vCenter / ESXi ou d'oVirt.
+
+### Vue logique
+
+```mermaid
+flowchart LR
+    subgraph CLIENTS["Clients"]
+        WEB["Interface web<br/>tableau de bord · console<br/>graphe · PR · CI"]
+        CLI["vmgit<br/>(CLI)"]
+    end
+
+    subgraph SRV["VMHub Server (développé)"]
+        API["API REST<br/>authentification · rôles"]
+        INV["Inventaire<br/>nœuds · VM"]
         PR["Pull requests"]
+        CIS["Orchestrateur CI<br/>bisect · chaos"]
+        MON["Supervision"]
+        AUD["Audit"]
+        NOVNC["Proxy console<br/>(noVNC)"]
     end
 
-    subgraph Réutilisé["Composants réutilisés"]
+    subgraph AGT["VMHub Agent (développé) — sur chaque nœud"]
+        AAPI["API Agent"]
+        CORE["Bibliothèque vmhub<br/>moteur de versions · diff<br/>remotes · gestion VM"]
+    end
+
+    subgraph REUSE["Réutilisé"]
         LV["libvirt"]
         QI["qemu-img"]
         GFS["libguestfs"]
-        VNC["noVNC + websockify"]
+        KVM["KVM / QEMU"]
     end
 
-    REPO[("Dépôt .vmgit/<br/>HEAD · refs · objects")]
-    DB[("SQLite<br/>utilisateurs · rôles · PR")]
-    LOG[("Journal d'audit<br/>JSON Lines")]
-    KVM["KVM / QEMU"]
-    H2["Hyperviseur distant"]
-
-    CLI --> API
     WEB --> API
-    WEB -.-> VNC
-    API --> VCS & DIFF & REM & CI & PR
-    API --> LOG
-    API --> DB
-    PR --> DB
-    VCS --> REPO
-    VCS --> LV & QI
-    DIFF --> GFS
-    CI --> LV
-    REM -- SSH --> H2
+    CLI --> API
+    CLI -. "mode local<br/>sur un nœud" .-> CORE
+    WEB -.-> NOVNC
+    API --> INV & PR & CIS & MON & AUD
+    INV & PR & CIS & MON --> AAPI
+    NOVNC --> AAPI
+    AAPI --> CORE
+    CORE --> LV & QI & GFS
     LV --> KVM
-    VNC --> KVM
 ```
 
-**Un seul cœur, deux interfaces :** la CLI `vmgit` et l'API web appellent la même bibliothèque Python `vmhub`. La logique n'est codée qu'à un seul endroit.
-
-```
-vmgit (CLI)  ─┐
-              ├──> bibliothèque vmhub (cœur)  ──> libvirt / qemu-img / libguestfs
-API web  ─────┘
-```
+**Un seul cœur :** la bibliothèque Python `vmhub` contient toute la logique (versions, diff, remotes, gestion des VM). L'Agent l'expose au serveur, et `vmgit` peut l'appeler directement quand il tourne sur un nœud. La logique n'est codée qu'à un seul endroit.
 
 ### Où sont stockées les données
 
-| Donnée | Stockage | Pourquoi |
+| Donnée | Stockage | Où |
 |---|---|---|
-| Commits, branches, tags, `HEAD`, remotes | Dépôt `.vmgit/` (fichiers, comme `.git/`) | Simple, lisible avec `cat`, facile à copier vers un remote |
-| Disques figés de chaque commit | `.vmgit/objects/` (fichiers qcow2) | Ce sont les « objets » du dépôt |
-| Utilisateurs, rôles, pull requests, résultats de CI | SQLite | Données relationnelles de la plateforme |
-| Journal d'audit | `logs/audit.jsonl` (JSON Lines) | Ajout seul, facile à lire et à filtrer |
+| Commits, branches, tags, `HEAD`, remotes | Dépôt `.vmgit/` (fichiers, comme `.git/`) | Sur le nœud qui héberge la VM |
+| Disques figés de chaque commit | `.vmgit/objects/` (fichiers qcow2) | Sur le nœud |
+| Utilisateurs, rôles, pull requests, résultats de CI, inventaire | SQLite | Sur le serveur |
+| Journal d'audit | `logs/audit.jsonl` (JSON Lines) | Sur le serveur (et un journal local par Agent) |
 
 ---
 
@@ -200,12 +272,22 @@ API web  ─────┘
 
 ```toml
 [project.scripts]
-vmgit = "vmhub.cli:app"
+vmgit       = "vmhub.cli:app"
+vmhub-agent = "vmhub.agent:main"
+vmhub-server = "vmhub.server:main"
 ```
 
 Les sous-commandes sont écrites avec Typer : une fonction par commande, et l'aide `--help` est générée automatiquement.
 
 **Sous-commandes externes, comme Git :** si un exécutable `vmgit-<nom>` est présent dans le `PATH`, `vmgit <nom>` le lance automatiquement. Un module peut ainsi être développé et livré comme une commande séparée.
+
+### Server et Agent
+
+- L'Agent est un petit service (FastAPI) qui tourne sur chaque hyperviseur et **n'écoute que sur l'interface WireGuard**.
+- **Enrôlement :** l'administrateur génère un jeton à usage unique dans l'interface. L'Agent l'utilise une seule fois pour s'enregistrer et recevoir un certificat client. Ensuite, Server et Agent communiquent en **TLS mutuel (mTLS)**.
+- Le Server envoie des ordres (« commit de la VM X », « démarre la VM Y ») et l'Agent les exécute avec la bibliothèque `vmhub`, puis renvoie le résultat. Les opérations longues (push, diff) sont suivies comme des tâches avec une progression.
+- L'Agent remonte régulièrement l'état du nœud et des VM (CPU, RAM, disque) pour la supervision.
+- La console passe par le Server : le navigateur ouvre une connexion WebSocket authentifiée vers le Server, qui la relaie jusqu'au VNC de la VM via l'Agent. **Le VNC n'est jamais exposé.**
 
 ### Le dépôt `.vmgit/` : le modèle de données de Git
 
@@ -254,7 +336,7 @@ base.qcow2 ← c1.qcow2 ← c2.qcow2 ← [tête active de main]
 | `fork` | Nouvelle VM libvirt dont le disque s'appuie sur un commit existant. |
 | `gc` | Fusion des couches intermédiaires (`qemu-img commit` / `rebase`). |
 
-La logique de branches n'existe pas dans libvirt : **elle est entièrement implémentée par VMHub**. L'arbre des commits, les branches et les tags sont stockés dans le dépôt `.vmgit/` décrit plus haut.
+La logique de branches n'existe pas dans libvirt : **elle est entièrement implémentée par VMHub**.
 
 ### Diff du contenu des VM
 
@@ -268,9 +350,9 @@ vmgit diff main test-nginx
  - /var/www/html/index.debian.html
 ```
 
-### Push / pull
+### Push / pull entre nœuds
 
-Comme Git, `push` n'envoie que les couches (commits) que le remote ne possède pas encore, via SSH. Le remote reconstruit la chaîne et déclare la VM dans son libvirt.
+Comme Git, `push` n'envoie que les couches (commits) que le nœud distant ne possède pas encore. Le transfert se fait directement d'Agent à Agent, à travers le tunnel WireGuard. Le nœud distant reconstruit la chaîne et déclare la VM dans son libvirt.
 
 ---
 
@@ -279,20 +361,23 @@ Comme Git, `push` n'envoie que les couches (commits) que le remote ne possède p
 | Composant | Statut | Rôle |
 |---|---|---|
 | KVM / QEMU | Réutilisé | Hyperviseur |
-| libvirt + `libvirt-python` | Réutilisé | Pilotage des VM, snapshots à chaud, captures d'écran |
+| libvirt + `libvirt-python` | Réutilisé | Pilotage des VM, stockage, réseaux, snapshots à chaud, captures d'écran |
 | `qemu-img` | Réutilisé | Création et manipulation des disques qcow2 |
 | libguestfs | Réutilisé | Lecture des systèmes de fichiers des disques |
 | noVNC + websockify | Réutilisé | Affichage de l'écran des VM dans le navigateur |
 | FastAPI, Typer, SQLite | Réutilisé | Frameworks et stockage |
-| Proxmox VE, WireGuard, Caddy | Réutilisé | Infrastructure du labo uniquement (voir [INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md)) |
-| Moteur de versions (commits, branches, checkout, gc) | Développé | Cœur du projet |
+| WireGuard, Caddy | Réutilisé | Tunnel chiffré entre les machines, HTTPS |
+| VMHub Server (API, inventaire, supervision, PR, orchestrateur CI) | Développé | Plateforme centrale |
+| VMHub Agent (API Agent, enrôlement, mTLS, remontée d'état) | Développé | Pilotage de chaque hyperviseur |
+| Moteur de versions (commits, branches, checkout, gc) | Développé | Cœur du versioning |
 | Format de dépôt `.vmgit/` (HEAD, refs, commits, objects) | Développé | Modèle de données inspiré de Git |
 | Exécutable `vmgit` et sous-commandes externes `vmgit-*` | Développé | Interface en ligne de commande |
 | Moteur de diff de systèmes de fichiers | Développé | Comparaison du contenu des VM |
+| Gestion des VM, modèles, stockage, réseaux | Développé | Fonctions « à la Proxmox » |
 | Remotes (push / pull / clone / fork) | Développé | Multi-hyperviseur |
 | Pull requests, CI, chaos, bisect, hooks | Développé | Collaboration et qualité |
 | Rewind, VM éphémères | Développé | Fonctionnalités avancées |
-| CLI, API, interface web | Développé | Interfaces |
+| Interface web | Développé | Tableau de bord, console, graphe, PR |
 | Rôles, verrous, journal d'audit | Développé | Sécurité et traçabilité |
 
 ---
@@ -300,14 +385,15 @@ Comme Git, `push` n'envoie que les couches (commits) que le remote ne possède p
 ## 6. Installation et lancement
 
 > *(à venir — les commandes exactes seront fixées avec la première version)*
+>
+> L'infrastructure du groupe (serveur Oracle Cloud, `node-01`, `node-02`, WireGuard) est décrite dans **[docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md)**.
 
-### Prérequis
+### Sur un hyperviseur (Agent + vmgit)
 
-> L'infrastructure du groupe (Proxmox, hyperviseurs `hv1` / `hv2` avec KVM imbriqué, VM publique, WireGuard) est décrite dans **[docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md)**.
+Prérequis :
 
-- Une machine **Linux** avec virtualisation matérielle activée (KVM ne fonctionne pas sous macOS ni Windows)
-- KVM, QEMU, libvirt (`libvirtd` actif)
-- `qemu-img`, libguestfs (`python3-guestfs`)
+- Une machine **Linux x86_64** avec virtualisation matérielle activée (KVM ne fonctionne pas sous macOS ni Windows)
+- KVM, QEMU, libvirt (`libvirtd` actif), `qemu-img`, libguestfs
 - Python 3.11+
 - Un utilisateur membre des groupes `libvirt` et `kvm`
 
@@ -321,21 +407,30 @@ sudo usermod -aG libvirt,kvm "$USER"
 virsh -c qemu:///system list --all
 ```
 
-### Installation de VMHub *(à venir)*
-
 ```bash
 git clone git@github.com:Zeykouille/VMHub.git
 cd VMHub
 python3 -m venv .venv --system-site-packages   # pour accéder à guestfs
 source .venv/bin/activate
-pip install -e .
+pip install -e ".[agent]"
 
 vmgit --help                                    # la commande est disponible partout
+vmhub-agent enroll --server https://<serveur> --token <jeton à usage unique>
+```
+
+### Sur le serveur (Server)
+
+Prérequis : Linux (x86_64 ou **ARM64**), Python 3.11+. KVM n'est **pas** nécessaire.
+
+```bash
+pip install -e ".[server]"
+vmhub-server init          # crée la base et le compte administrateur
+vmhub-server run
 ```
 
 ### Configuration
 
-La configuration se trouve dans `config/vmhub.example.toml`, à copier en `config/vmhub.toml` (ignoré par Git). **Aucun mot de passe, jeton ou secret n'est versionné** : les secrets sont lus depuis des variables d'environnement.
+Les fichiers de configuration se trouvent dans `config/*.example.toml`, à copier sans le suffixe `.example` (ignorés par Git). **Aucun mot de passe, jeton, certificat ou clé n'est versionné** : les secrets sont lus depuis des variables d'environnement ou des fichiers hors du dépôt.
 
 ---
 
@@ -357,10 +452,10 @@ Commandes de base
    tag         Pose un nom sur un commit
 
 Collaboration
-   remote      Gère les hyperviseurs distants
-   push        Envoie une branche vers un remote
-   pull        Récupère une branche depuis un remote
-   clone       Copie une VM versionnée depuis un remote
+   remote      Gère les nœuds distants
+   push        Envoie une branche vers un autre nœud
+   pull        Récupère une branche depuis un autre nœud
+   clone       Copie une VM versionnée depuis un autre nœud
    fork        Crée un clone instantané d'une VM
 
 Qualité et temps
@@ -380,28 +475,36 @@ Qualité et temps
 
 | Rôle | Droits |
 |---|---|
-| **Lecteur** | `log`, `diff`, consultation de l'interface |
-| **Développeur** | + `commit`, `branch`, `checkout`, `fork`, ouverture de PR |
-| **Admin** | + validation de PR sur `main`, suppression, `gc`, `push --force`, gestion des remotes |
+| **Lecteur** | Consultation du tableau de bord, `log`, `diff` |
+| **Développeur** | + démarrer / arrêter ses VM, console, `commit`, `branch`, `checkout`, `fork`, ouverture de PR |
+| **Admin** | + créer / supprimer des VM, stockage, réseaux, enrôlement des nœuds, validation de PR sur `main`, `gc`, `push --force` |
 
 ### Opérations sensibles
 
-- **Confirmation explicite** pour les opérations destructrices (suppression de branche, `gc`, `checkout --force`).
+- **Confirmation explicite** pour les opérations destructrices (suppression de VM ou de branche, `gc`, `checkout --force`).
 - **Refus du `checkout`** si la VM contient des changements non commités, comme Git (`--force` requis).
 - **Verrou par VM** : deux opérations ne peuvent pas modifier la même VM en même temps.
 - **Vérification de l'intégrité** des chaînes qcow2 (`qemu-img check`) avant chaque opération.
 - Ouverture des disques **en lecture seule** pour le diff.
 
+### Sécurité réseau
+
+- Seul le serveur est exposé sur Internet, en HTTPS uniquement.
+- Server ↔ Agents : tunnel WireGuard **et** TLS mutuel. Un Agent n'accepte que les ordres signés par le serveur qui l'a enrôlé.
+- libvirt, VNC et les API des Agents ne sont **jamais** exposés directement.
+- Le détail est dans [docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md).
+
 ### Journal d'audit
 
-Chaque action est enregistrée au format JSON Lines : qui, quoi, quand, sur quelle VM, avec quel résultat.
+Chaque action est enregistrée au format JSON Lines : qui, quoi, quand, sur quel nœud et quelle VM, avec quel résultat.
 
 Exemple de journal *(illustratif)* :
 
 ```json
-{"ts":"2026-12-01T10:42:13Z","user":"alice","role":"developer","action":"checkout","vm":"debian-lab","from":"main","to":"test-nginx","result":"success","duration_ms":1420}
-{"ts":"2026-12-01T10:44:02Z","user":"alice","role":"developer","action":"checkout","vm":"debian-lab","from":"test-nginx","to":"main","result":"refused","reason":"uncommitted_changes"}
-{"ts":"2026-12-01T10:45:30Z","user":"bob","role":"reader","action":"branch_delete","vm":"debian-lab","branch":"test-nginx","result":"denied","reason":"insufficient_role"}
+{"ts":"2026-12-01T10:42:13Z","user":"alice","role":"developer","action":"checkout","node":"node-01","vm":"debian-lab","from":"main","to":"test-nginx","result":"success","duration_ms":1420}
+{"ts":"2026-12-01T10:44:02Z","user":"alice","role":"developer","action":"checkout","node":"node-01","vm":"debian-lab","from":"test-nginx","to":"main","result":"refused","reason":"uncommitted_changes"}
+{"ts":"2026-12-01T10:45:30Z","user":"bob","role":"reader","action":"vm_delete","node":"node-01","vm":"debian-lab","result":"denied","reason":"insufficient_role"}
+{"ts":"2026-12-01T10:47:51Z","user":"system","action":"node_status","node":"node-02","result":"unreachable","reason":"agent_timeout"}
 ```
 
 ---
@@ -410,9 +513,9 @@ Exemple de journal *(illustratif)* :
 
 > *(à venir)*
 
-- **Tests unitaires** (`pytest`) : logique de commits / branches avec libvirt simulé.
-- **Tests d'intégration** : scénarios complets sur une vraie petite VM (Alpine, 1 Go).
-- **Tests d'erreurs** : chaîne qcow2 corrompue, checkout refusé, droits insuffisants, remote injoignable.
+- **Tests unitaires** (`pytest`) : logique de commits / branches avec libvirt simulé, API Server avec Agent simulé.
+- **Tests d'intégration** : scénarios complets sur une vraie petite VM (Alpine, 512 Mo) sur `node-01`.
+- **Tests d'erreurs** : chaîne qcow2 corrompue, checkout refusé, droits insuffisants, Agent injoignable, jeton d'enrôlement réutilisé.
 
 ---
 
@@ -423,27 +526,30 @@ Exemple de journal *(illustratif)* :
 - La **sauvegarde de la RAM** occupe autant d'espace que la mémoire de la VM.
 - Première version limitée à **un disque par VM**, au format qcow2.
 - Le diff ne prend en charge que les systèmes de fichiers lisibles par libguestfs.
+- **`node-02` est imbriqué dans `node-01`** : ses performances sont inférieures, et les deux nœuds tombent si le PC est éteint. C'est suffisant pour démontrer le multi-hyperviseur, pas pour de la haute disponibilité.
+- Si le PC est éteint, l'interface reste en ligne mais n'a plus de nœud à piloter.
 
 ---
 
 ## 11. Feuille de route
 
-Planning détaillé : **[docs/ROADMAP.md](docs/ROADMAP.md)**. Suivi des tâches : tableau GitHub Projects et jalons des issues. Règles de travail : **[CONTRIBUTING.md](CONTRIBUTING.md)**.
+Planning détaillé : **[docs/ROADMAP.md](docs/ROADMAP.md)**. Suivi des tâches : [tableau GitHub Projects](https://github.com/users/Zeykouille/projects/1) et jalons des issues. Règles de travail : **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 
-- [ ] **M0 — Mise en place** : labo Proxmox (`hv1`, `hv2`), WireGuard, squelette du projet, CI
+- [ ] **M0 — Mise en place** : `node-01` (Ubuntu + KVM), serveur Oracle, WireGuard, squelette du projet, CI
 - [ ] **V1 — Socle** : `init`, `commit`, `branch`, `checkout`, `log`, `diff`, `tag`, rôles, audit, CLI
-- [ ] **V2 — Plateforme** : API + interface web (graphe, écran en direct, vignettes), `commit --with-ram`, remotes, `fork`, pull requests, CI
+- [ ] **V2 — Plateforme** : Server + Agent, enrôlement, tableau de bord, cycle de vie des VM, console, stockage, réseaux, supervision, `node-02`, remotes, `fork`, interface versions, pull requests, CI
 - [ ] **V3 — Bonus** : rewind, `bisect`, tests de chaos, hooks, `stash`, `cherry-pick`, `gc`, VM éphémères
 
 ### Scénario de démonstration prévu
 
-1. L'enseignant prépare une VM de TP et la publie.
-2. Un étudiant la **forke**, la casse, puis revient en arrière en une seconde.
-3. Il corrige, **commite** : la **CI** passe au vert.
-4. Il ouvre une **pull request** : diff et captures d'écran, validation par l'enseignant.
-5. **Erreur volontaire** : un `checkout` avec des changements non commités est refusé et journalisé.
-6. Un commit casse le site : **bisect** trouve le coupable, puis **rewind**.
-7. **Push** de la branche vers un second hyperviseur.
+1. Tableau de bord : deux nœuds, `node-02` ayant été créé par VMHub lui-même.
+2. L'enseignant crée une VM de TP depuis un modèle et la publie.
+3. Un étudiant la **forke**, la casse, puis revient en arrière en une seconde.
+4. Il corrige, **commite** : la **CI** passe au vert.
+5. Il ouvre une **pull request** : diff et captures d'écran, validation par l'enseignant.
+6. **Erreur volontaire** : un `checkout` avec des changements non commités est refusé et journalisé.
+7. Un commit casse le site : **bisect** trouve le coupable, puis **rewind**.
+8. **Push** de la branche de `node-01` vers `node-02`, et la VM démarre sur `node-02`.
 
 ---
 
@@ -451,10 +557,10 @@ Planning détaillé : **[docs/ROADMAP.md](docs/ROADMAP.md)**. Suivi des tâches 
 
 | Membre | Responsabilité principale |
 |---|---|
-| *(à compléter)* | Module 1 — Cœur vmgit (chaînes qcow2, commit, checkout, gc) |
-| *(à compléter)* | Module 2 — Remotes et multi-hyperviseur (push, pull, fork) |
-| *(à compléter)* | Module 4 — CI, tests de chaos, bisect, hooks |
-| *(à compléter)* | Interface web, pull requests, rôles et journal d'audit |
+| *(à compléter)* | Cœur vmgit : dépôt `.vmgit/`, chaînes qcow2, commit, checkout, diff |
+| *(à compléter)* | VMHub Agent, gestion des VM (cycle de vie, stockage, réseaux), remotes, `node-02` |
+| *(à compléter)* | CI de VM, supervision, bisect, tests de chaos, hooks, infrastructure |
+| *(à compléter)* | VMHub Server : API, interface web, console, pull requests, rôles, audit |
 
 Chaque membre écrit les tests et la documentation de son module.
 

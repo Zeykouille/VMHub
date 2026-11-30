@@ -92,7 +92,7 @@ Des petits commits fréquents, chacun avec un message clair.
 
 Une issue n'est terminée que si :
 
-- [ ] le code fonctionne sur une vraie VM (hv1) ;
+- [ ] le code fonctionne sur une vraie VM (node-01) ;
 - [ ] les erreurs sont gérées avec un message clair ;
 - [ ] l'action est écrite dans le journal d'audit (si elle modifie une VM) ;
 - [ ] les permissions sont vérifiées (si l'action est sensible) ;
@@ -107,7 +107,7 @@ Une issue n'est terminée que si :
 | Quand | Quoi | Durée |
 |---|---|---|
 | **Chaque semaine** (jour fixe) | Point d'équipe : fait / à faire / bloqué, mise à jour du tableau | 15 min |
-| **Fin de chaque jalon** | Démo interne : on vérifie que tout marche ensemble sur hv1 avant de passer au jalon suivant | 30 min |
+| **Fin de chaque jalon** | Démo interne : on vérifie que tout marche ensemble sur node-01 avant de passer au jalon suivant | 30 min |
 | **En continu** | Une question ou un blocage → on le signale tout de suite dans l'issue | — |
 
 **Règle d'or :** on ne commence pas la V2 tant que la V1 ne fonctionne pas de bout en bout.
