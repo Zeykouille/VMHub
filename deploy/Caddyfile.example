@@ -1,0 +1,7 @@
+# Bloc à ajouter au Caddyfile existant, sans modifier les autres sites.
+# Toujours : sauvegarde, puis « caddy validate » sur une copie, puis « systemctl reload caddy ».
+vmhub.example.org {
+	encode gzip
+	reverse_proxy 127.0.0.1:8100
+	header Strict-Transport-Security "max-age=31536000"
+}

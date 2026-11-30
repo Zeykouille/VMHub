@@ -63,10 +63,50 @@ flowchart TB
 | Serveur Oracle : port 51820/udp ouvert dans `iptables` (règles sauvegardées) | Fait (30 nov.) |
 | Serveur Oracle : port 51820/udp ouvert dans la **Security List Oracle** | Fait (30 nov.), vérifié : des paquets de test arrivent jusqu'au pare-feu de la VM |
 | Serveur Oracle : utilisateur système `vmhub` (`/opt/vmhub`, sans shell) | Fait (30 nov.) |
+| Serveur Oracle : **VMHub Server** en ligne (connexion + MFA obligatoire) | Fait (30 nov.) |
 | `node-01` (PC) | À faire (accès au PC nécessaire) |
 | `node-02` | À faire (après `node-01` et l'Agent) |
 
 Les clés privées WireGuard sont générées **sur chaque machine** et n'en sortent jamais. La clé publique du serveur s'obtient avec `sudo cat /etc/wireguard/server.pub` sur le serveur.
+
+## Déploiement de VMHub Server
+
+En ligne sur **https://vmhub.145-241-168-34.sslip.io**. Le serveur héberge d'autres sites : VMHub y est installé de façon isolée.
+
+| Élément | Emplacement |
+|---|---|
+| Programme | `/opt/vmhub/venv` (environnement Python dédié), utilisateur système `vmhub` |
+| Données (base SQLite, journal d'audit) | `/var/lib/vmhub` (droits 700, propriétaire `vmhub`) |
+| Configuration | `/etc/vmhub/server.env` (modèle : [deploy/server.env.example](../deploy/server.env.example)), aucun secret |
+| Service | `vmhub-server.service` ([deploy/vmhub-server.service](../deploy/vmhub-server.service)), écoute uniquement sur `127.0.0.1:8100`, durci (`ProtectSystem=strict`, `NoNewPrivileges`…) |
+| HTTPS | bloc Caddy séparé ([deploy/Caddyfile.example](../deploy/Caddyfile.example)) avec HSTS |
+
+### Mettre à jour
+
+```bash
+pip wheel --no-deps -w dist .                       # sur un poste de développement
+scp dist/vmhub-0.1.0-py3-none-any.whl b1:/tmp/
+ssh b1 'sudo install -o vmhub -g vmhub -m 644 /tmp/vmhub-0.1.0-py3-none-any.whl /opt/vmhub/ \
+  && sudo -u vmhub /opt/vmhub/venv/bin/pip install --force-reinstall --no-deps /opt/vmhub/vmhub-0.1.0-py3-none-any.whl \
+  && sudo systemctl restart vmhub-server'
+```
+
+### Gérer les comptes
+
+Les comptes sont créés par un administrateur, sur le serveur. **Personne ne choisit le mot de passe d'un autre** : la commande affiche un lien d'activation à usage unique (30 minutes), que l'on transmet à la personne concernée.
+
+```bash
+ssh b1 'sudo -u vmhub env $(sudo cat /etc/vmhub/server.env | xargs) /opt/vmhub/venv/bin/vmhub-server create-user <nom> --role admin'
+ssh b1 'sudo -u vmhub env $(sudo cat /etc/vmhub/server.env | xargs) /opt/vmhub/venv/bin/vmhub-server users'
+ssh b1 'sudo -u vmhub env $(sudo cat /etc/vmhub/server.env | xargs) /opt/vmhub/venv/bin/vmhub-server reset-user <nom>'     # téléphone perdu
+ssh b1 'sudo -u vmhub env $(sudo cat /etc/vmhub/server.env | xargs) /opt/vmhub/venv/bin/vmhub-server disable-user <nom>'
+```
+
+### Journal d'audit
+
+```bash
+ssh b1 'sudo tail -f /var/lib/vmhub/audit.jsonl'
+```
 
 ## Pourquoi cette organisation
 

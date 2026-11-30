@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Double authentification{% endblock %}
+{% block content %}
+<h1>Activer la double authentification</h1>
+<form class="card wide" method="post" action="/mfa/setup">
+  {% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+  <ol>
+    <li>Ouvrez une application d'authentification (Google Authenticator, Microsoft Authenticator, 1Password, Bitwarden, Aegis…).</li>
+    <li>Scannez ce QR code.</li>
+    <li>Saisissez le code à 6 chiffres affiché par l'application.</li>
+  </ol>
+  <div class="qr">{{ qr | safe }}</div>
+  <p class="small muted" style="margin:0 0 4px">Impossible de scanner ? Saisissez cette clé dans l'application :</p>
+  <div class="secret">{{ secret }}</div>
+  <div class="field" style="margin-top:14px"><label for="code">Code de vérification</label><input class="code" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="7" required autofocus></div>
+  <button class="btn" type="submit">Activer</button>
+</form>
+{% endblock %}

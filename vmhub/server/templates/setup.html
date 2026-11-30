@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Activation du compte{% endblock %}
+{% block content %}
+<h1>Bienvenue, {{ username }}</h1>
+<form class="card" method="post" action="/setup/{{ token }}">
+  {% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+  <p class="muted" style="margin-top:0">Étape 1 sur 2 — choisissez votre mot de passe (12 caractères minimum).</p>
+  <input type="text" name="username" value="{{ username }}" autocomplete="username" hidden>
+  <div class="field"><label for="password">Mot de passe</label><input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required autofocus></div>
+  <div class="field"><label for="confirm">Confirmation</label><input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="12" required></div>
+  <button class="btn" type="submit">Continuer</button>
+</form>
+<div class="note">Ce lien ne fonctionne qu'une seule fois et expire 30 minutes après sa création.</div>
+{% endblock %}
