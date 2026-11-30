@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vmhub"
+version = "0.1.0"
+description = "Plateforme de virtualisation KVM versionnée façon Git"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "typer>=0.12",
+]
+
+[project.optional-dependencies]
+# libvirt-python et guestfs sont installés par le système sur les hyperviseurs
+# (paquets python3-libvirt et python3-guestfs) : voir le README.
+agent = []
+server = [
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+]
+dev = [
+    "pytest>=8",
+    "ruff>=0.5",
+]
+
+[project.scripts]
+vmgit = "vmhub.cli:main"
+vmhub-agent = "vmhub.agent:main"
+vmhub-server = "vmhub.server:main"
+
+[tool.setuptools.packages.find]
+include = ["vmhub*"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
