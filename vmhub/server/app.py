@@ -22,7 +22,9 @@ from fastapi.templating import Jinja2Templates
 
 from ..audit import AuditLog
 from . import security as sec
+from .api import install_api
 from .db import Database
+from .nodes import LocalNode
 
 HERE = Path(__file__).parent
 COOKIE = "vmhub_session"
@@ -44,9 +46,16 @@ class Settings:
     def db_path(self) -> Path:
         return self.data_dir / "vmhub.sqlite"
 
+    node_name: str = field(default_factory=lambda: os.environ.get("VMHUB_NODE_NAME", "local"))
+
     @property
     def audit_path(self) -> Path:
         return self.data_dir / "audit.jsonl"
+
+    @property
+    def repos_dir(self) -> Path:
+        """Dépôts .vmgit/ lus directement par le Server (en attendant les Agents, issue #41)."""
+        return self.data_dir / "repos"
 
 
 SECURITY_HEADERS = {
@@ -119,7 +128,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.middleware("http")
     async def headers_and_origin(request: Request, call_next):
         # Protection CSRF en plus des cookies SameSite=Strict : un POST doit venir de notre site.
-        if request.method == "POST":
+        if request.method in ("POST", "PUT", "PATCH", "DELETE"):
             origin = request.headers.get("origin")
             if origin and origin.rstrip("/") != settings.public_url.rstrip("/"):
                 audit.write("csrf", "refusé", ip=client_ip(request), origin=origin, path=request.url.path)
@@ -322,6 +331,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         end_session(request, resp)
         return resp
 
+    install_api(app, LocalNode(settings.node_name, settings.repos_dir), audit, current, client_ip)
     return app
 
 

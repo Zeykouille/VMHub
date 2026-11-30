@@ -511,7 +511,23 @@ cat .vmgit/logs/audit.jsonl                             # journal : réussites e
 
 Sur un nœud KVM, la même chose fonctionne avec une vraie VM libvirt (`--hypervisor libvirt`, le défaut) : `init` récupère le disque de la VM, et `checkout` modifie sa définition libvirt. La VM doit être arrêtée (le commit à chaud arrive avec l'issue #10).
 
-> *(à venir — exemples détaillés de l'API et de l'interface web)*
+### Interface web et API (en place)
+
+Après connexion (mot de passe + MFA), l'onglet **Versions** d'une VM affiche le **vrai dépôt `.vmgit/`** : historique de toutes les branches avec le graphe, tags, chaîne de disques qcow2 réelle de chaque commit (avec la taille de chaque couche), et le journal d'audit de la VM. Les boutons **Commit**, **Checkout**, **Nouvelle branche** et **Poser un tag** appellent l'API ; avec l'hyperviseur simulé, **Simuler une écriture** écrit 1 Mo dans le disque, comme le ferait la VM.
+
+| Route | Rôle minimum | Effet |
+|---|---|---|
+| `GET /api/vms` | Lecteur | VM versionnées du nœud et leur état |
+| `GET /api/vms/{vm}` | Lecteur | Historique, branches, tags, changements non commités |
+| `GET /api/vms/{vm}/commits/{id}/layers` | Lecteur | Chaîne qcow2 du commit et taille de chaque couche |
+| `GET /api/vms/{vm}/audit` | Lecteur | Journal d'audit de la VM |
+| `POST /api/vms/{vm}/commit` | Développeur | Commit (VM arrêtée) |
+| `POST /api/vms/{vm}/checkout` | Développeur (Admin avec `force`) | Checkout ; refusé (409) s'il y a des changements non commités |
+| `POST /api/vms/{vm}/branches` · `DELETE …/branches/{nom}` | Développeur · Admin | Créer · supprimer une branche |
+| `POST /api/vms/{vm}/tags` | Développeur | Poser un tag |
+| `POST /api/vms/{vm}/simulate-write` | Développeur | Hyperviseur simulé uniquement |
+
+Chaque refus de droits est journalisé dans l'audit du Server ; chaque opération sur une VM, réussie ou refusée, dans l'audit de la VM. Les autres onglets (console, ressources, nœuds `node-01` / `node-02`) restent simulés en attendant les Agents.
 
 ---
 
