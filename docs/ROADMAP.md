@@ -1,6 +1,6 @@
 # Roadmap
 
-> ⚠️ **Dates à fixer** dès que la date de rendu est connue. Le planning ci-dessous est exprimé en semaines à partir du lancement (S1 = première semaine).
+> **Dates à fixer** dès que la date de rendu est connue. Le planning ci-dessous est exprimé en semaines à partir du lancement (S1 = première semaine).
 
 Le suivi détaillé se fait dans le **tableau GitHub Projects** et dans les **jalons** des issues. Ce document donne la vue d'ensemble.
 
