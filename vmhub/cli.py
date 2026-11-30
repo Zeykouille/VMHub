@@ -1,8 +1,8 @@
 """Commande `vmgit` : la ligne de commande de VMHub, façon `git`.
 
-Les sous-commandes qui ne dépendent que du dépôt `.vmgit/` fonctionnent déjà
-(init, branch, tag, log). Celles qui pilotent une vraie VM sont déclarées et
-renvoient un message clair tant qu'elles ne sont pas implémentées.
+Fonctionnent : init, status, commit, branch, checkout, log, tag, fsck (VM arrêtée).
+Les autres sous-commandes sont déclarées et renvoient un message clair tant qu'elles
+ne sont pas implémentées.
 
 Sous-commandes externes : si `vmgit-<nom>` existe dans le PATH, `vmgit <nom>` le lance.
 """
@@ -22,6 +22,7 @@ import typer
 from . import __version__
 from .errors import VMHubError
 from .repository import Repository
+from .versioned_vm import VersionedVM
 
 app = typer.Typer(
     name="vmgit",
@@ -86,17 +87,36 @@ def _global(
 # --------------------------------------------------------------------------- commandes de base
 
 
+def _vm() -> VersionedVM:
+    return VersionedVM(_repo())
+
+
 @app.command(rich_help_panel="Commandes de base")
 def init(
-    vm: Annotated[str, typer.Argument(help="Nom de la VM libvirt à versionner.")],
+    vm: Annotated[str, typer.Argument(help="Nom de la VM à versionner.")],
     path: Annotated[Path, typer.Argument(help="Dossier du dépôt.")] = Path("."),
     branch: Annotated[str, typer.Option("--branch", "-b", help="Nom de la branche initiale.")] = "main",
+    hypervisor: Annotated[
+        str, typer.Option("--hypervisor", help="libvirt (nœud KVM) ou simulation (développement sans KVM).")
+    ] = "libvirt",
+    disk: Annotated[
+        Path | None, typer.Option("--disk", help="Disque de la VM (obligatoire avec l'hyperviseur simulé).")
+    ] = None,
 ) -> None:
-    """Met une VM sous contrôle de version."""
+    """Met une VM sous contrôle de version : son disque devient le commit initial."""
     base = (_state["directory"] or Path(".")) / path
-    repo = Repository.init(base, vm, default_branch=branch)
-    typer.echo(f"Dépôt vmgit initialisé pour la VM « {repo.vm_name} » dans {repo.git_dir}")
-    typer.echo("Note : le rattachement du disque de la VM via libvirt arrive avec l'issue #8.")
+    vmv, first = VersionedVM.init(base, vm, _author(), hypervisor=hypervisor, disk=disk, default_branch=branch)
+    typer.echo(f"VM « {vm} » versionnée dans {vmv.repo.git_dir} (hyperviseur : {hypervisor}).")
+    typer.echo(f"Commit initial {first.short_id} sur la branche {branch}.")
+
+
+@app.command(rich_help_panel="Commandes de base")
+def status() -> None:
+    """Affiche la branche courante et les changements non commités."""
+    st = _vm().status()
+    where = f"sur la branche {st.branch}" if st.branch else f"HEAD détaché sur {st.head[:8] if st.head else '?'}"
+    typer.echo(f"VM {st.vm} : {'en marche' if st.running else 'arrêtée'}, {where}")
+    typer.echo("Changements non commités." if st.dirty else "Aucun changement depuis le dernier commit.")
 
 
 @app.command(rich_help_panel="Commandes de base")
@@ -104,8 +124,12 @@ def commit(
     message: Annotated[str, typer.Option("--message", "-m", help="Message du commit.")],
     live: Annotated[bool, typer.Option("--live", help="Commit à chaud, VM allumée.")] = False,
 ) -> None:
-    """Enregistre l'état de la VM."""
-    _not_implemented("commit --live" if live else "commit", 10 if live else 9)
+    """Enregistre l'état de la VM (VM arrêtée)."""
+    if live:
+        _not_implemented("commit --live", 10)
+    vmv = _vm()
+    c = vmv.commit(message, _author())
+    typer.echo(f"[{vmv.repo.current_branch() or 'HEAD détaché'} {c.short_id}] {c.message.splitlines()[0]}")
 
 
 @app.command(rich_help_panel="Commandes de base")
@@ -125,21 +149,38 @@ def branch(
             mark = "*" if bname == current else " "
             typer.echo(f"{mark} {bname:<24} {cid[:8]}")
         return
+    vmv = VersionedVM(repo)
     if delete:
-        repo.delete_branch(name)
+        vmv.delete_branch(name, _author())
         typer.echo(f"Branche « {name} » supprimée.")
         return
-    cid = repo.create_branch(name, start)
+    cid = vmv.create_branch(name, _author(), start)
     typer.echo(f"Branche « {name} » créée sur {cid[:8]}.")
 
 
 @app.command(rich_help_panel="Commandes de base")
 def checkout(
     rev: RevArg,
-    force: Annotated[bool, typer.Option("--force", "-f", help="Ignore les changements non commités.")] = False,
+    force: Annotated[bool, typer.Option("--force", "-f", help="Abandonne les changements non commités.")] = False,
 ) -> None:
-    """Bascule la VM sur une branche ou un commit."""
-    _not_implemented("checkout", 12)
+    """Bascule la VM sur une branche ou un commit (VM arrêtée)."""
+    vmv = _vm()
+    seconds = vmv.checkout(rev, _author(), force=force)
+    where = f"la branche {rev}" if vmv.repo.current_branch() == rev else f"{vmv.repo.head_commit()[:8]} (HEAD détaché)"
+    duree = f"{seconds:.2f}".replace(".", ",")
+    typer.echo(f"La VM {vmv.repo.vm_name} est maintenant sur {where} ({duree} s).")
+
+
+@app.command(rich_help_panel="Commandes de base")
+def fsck() -> None:
+    """Vérifie l'intégrité des disques et des branches."""
+    problems = _vm().fsck()
+    if not problems:
+        typer.echo("Dépôt sain : tous les disques et toutes les branches sont cohérents.")
+        return
+    for problem in problems:
+        typer.echo(f"problème : {problem}", err=True)
+    raise typer.Exit(EXIT_ERROR)
 
 
 @app.command(rich_help_panel="Commandes de base")

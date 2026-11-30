@@ -241,3 +241,15 @@ def test_tags(repo):
     assert repo.tags() == {}
     with pytest.raises(RefNotFoundError):
         repo.delete_tag("demo-propre")
+
+
+def test_log_commits_dans_la_meme_seconde(repo):
+    ids = [commit(repo, f"c{i}", "2026-12-01T10:00:00Z").id for i in range(6)]
+    assert [c.id for c in repo.log()] == list(reversed(ids))
+
+
+def test_log_long_historique(repo):
+    for i in range(1500):
+        repo.create_commit(f"c{i}", author="alice", timestamp="2026-12-01T10:00:00Z")
+    commits = repo.log()
+    assert len(commits) == 1500 and commits[0].message == "c1499" and commits[-1].message == "c0"

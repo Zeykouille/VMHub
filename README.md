@@ -463,12 +463,14 @@ usage: vmgit <commande> [options]
 
 Commandes de base
    init        Met une VM sous contrôle de version
+   status      Branche courante et changements non commités
    commit      Enregistre l'état de la VM
    branch      Liste, crée ou supprime des branches
    checkout    Bascule la VM sur une branche ou un commit
    log         Affiche l'historique
    diff        Compare le contenu de deux commits
    tag         Pose un nom sur un commit
+   fsck        Vérifie l'intégrité des disques et des branches
 
 Collaboration
    remote      Gère les nœuds distants
@@ -483,6 +485,31 @@ Qualité et temps
    rewind      Revient à un instant passé
    run         Lance une VM éphémère depuis un commit
 ```
+
+### Essayer sans KVM (macOS ou Linux)
+
+L'hyperviseur **simulé** permet de manipuler de vrais disques qcow2 sans KVM : seul l'état de la VM (allumée, disque utilisé) est simulé. Il faut `qemu-img` et `qemu-io` (`brew install qemu` ou `apt install qemu-utils`).
+
+```bash
+mkdir /tmp/demo && cd /tmp/demo
+qemu-img create -f qcow2 debian-lab.qcow2 1G            # un disque de VM
+vmgit init debian-lab repo --hypervisor simulation --disk debian-lab.qcow2
+cd repo
+
+vmgit branch test-maj && vmgit checkout test-maj
+qemu-io -c "write -P 0xab 0 1M" .vmgit/worktree/test-maj.qcow2   # la « VM » écrit sur son disque
+vmgit status                                            # changements non commités
+vmgit commit -m "Mise à jour risquée"
+
+qemu-io -c "write 0 1M" .vmgit/worktree/test-maj.qcow2
+vmgit checkout main                                     # refusé : changements non commités
+vmgit checkout main --force                             # abandonne les changements
+vmgit log --oneline
+vmgit fsck                                              # vérifie disques et branches
+cat .vmgit/logs/audit.jsonl                             # journal : réussites et refus
+```
+
+Sur un nœud KVM, la même chose fonctionne avec une vraie VM libvirt (`--hypervisor libvirt`, le défaut) : `init` récupère le disque de la VM, et `checkout` modifie sa définition libvirt. La VM doit être arrêtée (le commit à chaud arrive avec l'issue #10).
 
 > *(à venir — exemples détaillés de l'API et de l'interface web)*
 

@@ -1,0 +1,146 @@
+"""Accès à l'hyperviseur : savoir si une VM tourne, quel disque elle utilise, et le changer.
+
+Deux implémentations :
+- `LibvirtHypervisor` : la vraie, pour les nœuds KVM (node-01, node-02) ;
+- `SimulatedHypervisor` : un état enregistré dans le dépôt, pour développer et tester
+  sans KVM (par exemple sur macOS). Les disques, eux, sont de vrais fichiers qcow2.
+"""
+
+from __future__ import annotations
+
+import json
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from typing import Protocol
+
+from .errors import VMHubError
+
+
+class HypervisorError(VMHubError):
+    code = "hypervisor"
+
+
+class Hypervisor(Protocol):
+    name: str
+
+    def exists(self, vm: str) -> bool: ...
+    def is_running(self, vm: str) -> bool: ...
+    def get_disk(self, vm: str) -> Path: ...
+    def set_disk(self, vm: str, disk: Path) -> None: ...
+
+
+class SimulatedHypervisor:
+    """Hyperviseur simulé : l'état des VM est un fichier JSON."""
+
+    name = "simulation"
+
+    def __init__(self, state_file: Path):
+        self.state_file = Path(state_file)
+
+    def _load(self) -> dict:
+        if self.state_file.is_file():
+            return json.loads(self.state_file.read_text(encoding="utf-8"))
+        return {}
+
+    def _save(self, state: dict) -> None:
+        self.state_file.parent.mkdir(parents=True, exist_ok=True)
+        self.state_file.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    def define(self, vm: str, disk: Path, running: bool = False) -> None:
+        state = self._load()
+        state[vm] = {"disk": str(Path(disk).resolve()), "running": running}
+        self._save(state)
+
+    def _vm(self, vm: str) -> dict:
+        state = self._load()
+        if vm not in state:
+            raise HypervisorError(f"VM inconnue de l'hyperviseur simulé : « {vm} »")
+        return state[vm]
+
+    def exists(self, vm: str) -> bool:
+        return vm in self._load()
+
+    def is_running(self, vm: str) -> bool:
+        return bool(self._vm(vm)["running"])
+
+    def set_running(self, vm: str, running: bool) -> None:
+        state = self._load()
+        self._vm(vm)
+        state[vm]["running"] = running
+        self._save(state)
+
+    def get_disk(self, vm: str) -> Path:
+        return Path(self._vm(vm)["disk"])
+
+    def set_disk(self, vm: str, disk: Path) -> None:
+        state = self._load()
+        self._vm(vm)
+        state[vm]["disk"] = str(Path(disk).resolve())
+        self._save(state)
+
+
+class LibvirtHypervisor:
+    """Hyperviseur réel, via libvirt (paquet système python3-libvirt)."""
+
+    name = "libvirt"
+
+    def __init__(self, uri: str = "qemu:///system"):
+        try:
+            import libvirt  # type: ignore[import-not-found]
+        except ImportError as exc:  # pragma: no cover - dépend du système
+            raise HypervisorError("libvirt-python est introuvable : installez le paquet python3-libvirt.") from exc
+        self._libvirt = libvirt
+        try:
+            self._conn = libvirt.open(uri)
+        except libvirt.libvirtError as exc:  # pragma: no cover
+            raise HypervisorError(f"connexion à libvirt impossible ({uri}) : {exc}") from exc
+
+    def _domain(self, vm: str):  # pragma: no cover - testé sur node-01
+        try:
+            return self._conn.lookupByName(vm)
+        except self._libvirt.libvirtError as exc:
+            raise HypervisorError(f"VM inconnue de libvirt : « {vm} »") from exc
+
+    def exists(self, vm: str) -> bool:  # pragma: no cover
+        try:
+            self._conn.lookupByName(vm)
+            return True
+        except self._libvirt.libvirtError:
+            return False
+
+    def is_running(self, vm: str) -> bool:  # pragma: no cover
+        return bool(self._domain(vm).isActive())
+
+    def _first_disk(self, root: ET.Element) -> ET.Element:  # pragma: no cover
+        for disk in root.findall("./devices/disk"):
+            if disk.get("device", "disk") == "disk" and disk.find("source") is not None:
+                return disk
+        raise HypervisorError("aucun disque trouvé dans la définition de la VM")
+
+    def get_disk(self, vm: str) -> Path:  # pragma: no cover
+        root = ET.fromstring(self._domain(vm).XMLDesc(self._libvirt.VIR_DOMAIN_XML_INACTIVE))
+        source = self._first_disk(root).find("source")
+        return Path(source.get("file"))
+
+    def set_disk(self, vm: str, disk: Path) -> None:  # pragma: no cover
+        dom = self._domain(vm)
+        if dom.isActive():
+            raise HypervisorError("la VM doit être arrêtée pour changer de disque")
+        root = ET.fromstring(dom.XMLDesc(self._libvirt.VIR_DOMAIN_XML_INACTIVE))
+        node = self._first_disk(root)
+        node.find("source").set("file", str(Path(disk).resolve()))
+        driver = node.find("driver")
+        if driver is not None:
+            driver.set("type", "qcow2")
+        backing = node.find("backingStore")
+        if backing is not None:  # libvirt redécouvre la chaîne lui-même
+            node.remove(backing)
+        self._conn.defineXML(ET.tostring(root, encoding="unicode"))
+
+
+def open_hypervisor(kind: str, repo_git_dir: Path) -> Hypervisor:
+    if kind == "simulation":
+        return SimulatedHypervisor(repo_git_dir / "simulation.json")
+    if kind == "libvirt":
+        return LibvirtHypervisor()
+    raise HypervisorError(f"hyperviseur inconnu : « {kind} » (attendu : libvirt ou simulation)")
