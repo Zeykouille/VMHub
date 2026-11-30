@@ -2,6 +2,8 @@
 
 > **TP final — Développement d'une solution basée sur KVM · Parcours B (composant alternatif)**
 >
+> **Positionnement :** VMHub est un **composant alternatif** qui remplace et améliore la gestion des snapshots de `virsh` / libvirt (parcours B). Il est livré dans une plateforme qui couvre aussi l'ensemble des fonctions du parcours A : authentification, inventaire, création, démarrage, arrêt, suppression, stockage, réseau et snapshots (versions).
+>
 > VMHub est une petite plateforme de virtualisation multi-hyperviseurs, dans l'esprit de Proxmox, avec une fonctionnalité que Proxmox n'a pas : **la gestion de versions des machines virtuelles façon Git**. `commit`, `branch`, `checkout`, `diff`, `push`/`pull` entre hyperviseurs, `fork`, pull requests, CI et retour dans le temps.
 
 > **Statut : projet en cours de développement.** Ce README décrit la cible du projet. Les sections marquées *(à venir)* seront complétées au fil de l'avancement.
@@ -97,8 +99,8 @@ Les fonctionnalités sont organisées en **trois niveaux**. Un niveau n'est comm
 | Cycle de vie des VM | Créer, démarrer, arrêter, redémarrer, supprimer | V2 |
 | Modèles de VM | Création d'une VM en un clic depuis un modèle (Alpine, Debian) | V2 |
 | Console | Écran de la VM dans le navigateur (noVNC) | V2 |
-| Stockage | Pools et volumes libvirt : liste, création, occupation | V3 |
-| Réseaux | Réseaux virtuels libvirt : liste, création, démarrage / arrêt | V3 |
+| Stockage | Pools et volumes libvirt : liste, occupation, création d'un pool (dossier) | V2 |
+| Réseaux | Réseaux virtuels libvirt : liste, création d'un réseau NAT ou isolé, démarrage / arrêt | V2 |
 | Supervision | Graphiques en direct de la charge des nœuds et des VM, alertes simples | V2 |
 
 ### Module 3 — Remotes et multi-hyperviseur
@@ -539,10 +541,10 @@ Planning détaillé : **[docs/ROADMAP.md](docs/ROADMAP.md)**. Suivi des tâches 
 |---|---|---|
 | **M0 — Mise en place** | 30 nov. → 1er déc. | `node-01` (Ubuntu + KVM), serveur Oracle, WireGuard, squelette du projet, CI |
 | **V1 — Socle** | 2 → 6 déc. | `init`, `commit`, `branch`, `checkout`, `log`, `diff`, `tag`, rôles, audit, CLI |
-| **V2 — Plateforme** | 7 → 10 déc. | Server + Agent, enrôlement, tableau de bord, cycle de vie des VM, modèles, console, supervision, `node-02`, graphe des versions, `push` / `pull` / `clone` / `fork` |
+| **V2 — Plateforme** | 7 → 10 déc. | Server + Agent, enrôlement, tableau de bord, cycle de vie des VM, modèles, console, stockage, réseaux, supervision, `node-02`, graphe des versions, `push` / `pull` / `clone` / `fork` |
 | **Gel des fonctionnalités** | 11 déc. | Corrections, documentation et vidéo uniquement |
 | **Rendu final** | 11 → 13 déc. | README, bilan IA, vidéo |
-| **V3 — Bonus** | si avance | Stockage et réseaux, pull requests, CI de VM, `bisect`, `--with-ram` et rewind, hooks, chaos, `stash`, `cherry-pick`, `gc`, VM éphémères |
+| **V3 — Bonus** | si avance | Pull requests, CI de VM, `bisect`, `--with-ram` et rewind, hooks, chaos, `stash`, `cherry-pick`, `gc`, VM éphémères |
 
 ### Scénario de démonstration prévu
 
@@ -573,12 +575,25 @@ Chaque membre écrit les tests et la documentation de son module.
 
 > *(à compléter par chaque membre en fin de projet)*
 
-| Membre | Outils et modèles | Agents / sous-agents (missions, exécutions) | Tokens consommés | Dépenses réelles | Dépenses estimées |
-|---|---|---|---|---|---|
-| *(membre 1)* | | | | | |
-| *(membre 2)* | | | | | |
-| *(membre 3)* | | | | | |
-| *(membre 4)* | | | | | |
-| **Total groupe** *(sans double comptage)* | | | | | |
+### Par membre
+
+| Membre | Outils et modèles utilisés | Nombre | Rôle de chaque outil | Agents et sous-agents : missions | Nombre d'exécutions | Tokens consommés | Dépenses réelles | Dépenses estimées |
+|---|---|---|---|---|---|---|---|---|
+| *(membre 1)* | | | | | | | | |
+| *(membre 2)* | | | | | | | | |
+| *(membre 3)* | | | | | | | | |
+| *(membre 4)* | | | | | | | | |
+
+### Total du groupe *(sans double comptage)*
+
+| | Réel | Estimé |
+|---|---|---|
+| Abonnements | | |
+| Crédits et API | | |
+| Agents | | |
+| **Total** | | |
+| Tokens consommés | | |
+
+> Un abonnement partagé ou utilisé par plusieurs membres n'est compté qu'une seule fois dans le total. Les montants viennent de [docs/journal-ia.md](docs/journal-ia.md).
 
 Si une information n'est pas accessible, elle est indiquée « non disponible ».
