@@ -1,0 +1,19 @@
+# Journal d'utilisation de l'IA
+
+> Chaque membre ajoute une ligne **à chaque session de travail avec une IA**. Ce journal sert à remplir le bilan IA du README à la fin du projet.
+>
+> - **Tokens** : à relever dans l'outil quand c'est possible (console API, `/cost` ou `/usage` dans Claude Code…), sinon « non disponible ».
+> - **Dépense** : indiquer « réelle » (facture, débit) ou « estimée » (part d'un abonnement, calcul).
+> - Un abonnement n'est compté **qu'une seule fois** par membre, dans la section « Abonnements ».
+
+## Abonnements et crédits
+
+| Membre | Service | Période | Montant | Réel / estimé |
+|---|---|---|---|---|
+| | | | | |
+
+## Sessions
+
+| Date | Membre | Outil / modèle | Agents ou sous-agents (mission) | Tâche / issue | Tokens | Coût | Réel / estimé |
+|---|---|---|---|---|---|---|---|
+| 2026-11-30 | *(membre 1)* | Claude Code (Claude Opus 5.5) | — | Choix du sujet, cadrage, README, méthode de travail, roadmap, création des issues | non disponible | inclus dans l'abonnement | estimé |
