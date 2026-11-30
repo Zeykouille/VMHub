@@ -1,88 +1,111 @@
 # Roadmap
 
-> **Dates à fixer** dès que la date de rendu est connue. Le planning ci-dessous est exprimé en semaines à partir du lancement (S1 = première semaine).
+**Rendu : dimanche 13 décembre 2026.** Le projet dure **deux semaines** (du lundi 30 novembre au dimanche 13 décembre).
 
-Le suivi détaillé se fait dans le **tableau GitHub Projects** et dans les **jalons** des issues. Ce document donne la vue d'ensemble.
+Le suivi détaillé se fait dans le [tableau GitHub Projects](https://github.com/users/Zeykouille/projects/1) et dans les **jalons** des issues, qui portent les mêmes dates. Ce document donne la vue d'ensemble.
 
 ```mermaid
 gantt
-    title Planning VMHub (en semaines)
-    dateFormat  X
-    axisFormat  S%s
+    title Planning VMHub — rendu le dimanche 13 décembre
+    dateFormat YYYY-MM-DD
+    axisFormat %a %d
+    todayMarker off
     section Jalons
-    M0 — Mise en place     :m0, 1, 2
-    V1 — Socle             :v1, 2, 4
-    V2 — Plateforme        :v2, 4, 6
-    V3 — Bonus             :v3, 6, 7
-    Rendu final            :rf, 6, 7
+    M0 — Mise en place        :m0, 2026-11-30, 2d
+    V1 — Socle                :v1, 2026-12-02, 5d
+    V2 — Plateforme           :v2, 2026-12-07, 4d
+    Gel des fonctionnalités   :milestone, gel, 2026-12-11, 0d
+    Rendu final               :rf, 2026-12-11, 3d
+    section Bonus
+    V3 — Bonus (si avance)    :crit, v3, 2026-12-09, 2d
 ```
+
+| Jalon | Dates | Durée |
+|---|---|---|
+| **M0 — Mise en place** | lundi 30 nov. → mardi 1er déc. | 2 jours |
+| **V1 — Socle** | mercredi 2 → dimanche 6 déc. | 5 jours |
+| **V2 — Plateforme** | lundi 7 → jeudi 10 déc. | 4 jours |
+| **Gel des fonctionnalités** | **vendredi 11 déc.** | — |
+| **Rendu final** | vendredi 11 → dimanche 13 déc. | 3 jours |
+| **V3 — Bonus** | uniquement si V2 est terminée avant le jeudi 10 | — |
+
+> **Le temps est court : la priorité absolue est que V1 marche parfaitement.** Le fonctionnement réel vaut 7 points sur 20. Une V1 solide avec une V2 partielle vaut mieux que tout à moitié.
 
 ---
 
-## M0 — Mise en place *(semaine 1)*
+## M0 — Mise en place *(lundi 30 nov. → mardi 1er déc.)*
 
 **Objectif :** tout le monde peut coder, tester et accéder à l'infrastructure.
 
-- `node-01` : Ubuntu + KVM + libvirt installés directement sur le PC (32 Go), virtualisation imbriquée activée
-- Serveur Oracle Cloud (ARM64) sécurisé, Caddy en place
-- Tunnel WireGuard entre le serveur, `node-01` et les postes des membres
-- Squelette Python : `pip install -e .` puis `vmgit --help` fonctionne
-- CI GitHub Actions (lint + tests unitaires)
-- Image de VM de test Alpine
+| Tâche | Qui |
+|---|---|
+| `node-01` : Ubuntu + KVM + libvirt sur le PC, virtualisation imbriquée | Membre infra (propriétaire du PC) |
+| Serveur Oracle Cloud sécurisé, Caddy | Membre infra |
+| WireGuard entre le serveur, `node-01` et les membres | Membre infra |
+| Squelette Python, commande `vmgit --help` | Membre cœur |
+| CI GitHub Actions (lint + tests unitaires) | Membre Server |
+| Image de VM de test Alpine | Membre Agent |
 
-**Démo de fin de jalon :** chaque membre se connecte à `node-01` via WireGuard et lance `vmgit --help`.
+**Démo de fin de jalon (mardi soir) :** chaque membre se connecte à `node-01` via WireGuard et lance `vmgit --help`.
 
 ---
 
-## V1 — Socle *(semaines 2 à 3)*
+## V1 — Socle *(mercredi 2 → dimanche 6 déc.)*
 
-**Objectif :** le versioning de VM fonctionne de bout en bout en ligne de commande.
+**Objectif :** le versioning de VM fonctionne de bout en bout en ligne de commande, sur `node-01`.
 
 - Format du dépôt `.vmgit/`
 - `init`, `commit` (à froid et à chaud), `branch`, `checkout`, `log --graph`, `tag`, `diff`
 - Journal d'audit, rôles, verrou par VM, vérification d'intégrité qcow2
 - Tests d'intégration sur VM Alpine
 
-**Démo de fin de jalon :** on casse une VM sur une branche, `diff` montre les dégâts, `checkout main` la répare. Le `checkout` avec changements non commités est refusé et journalisé.
+**En parallèle pendant V1**, les autres membres démarrent sans attendre :
+- le Server (API, authentification) et l'interface web, avec des données simulées ;
+- l'Agent, qui appelle la bibliothèque `vmhub` au fur et à mesure qu'elle avance.
+
+**Démo de fin de jalon (dimanche 6) :** on casse une VM sur une branche, `diff` montre les dégâts, `checkout main` la répare. Le `checkout` avec changements non commités est refusé et journalisé.
 
 ---
 
-## V2 — Plateforme *(semaines 4 à 5)*
+## V2 — Plateforme *(lundi 7 → jeudi 10 déc.)*
 
-**Objectif :** VMHub devient une plateforme multi-hyperviseurs « à la Proxmox », avec le versioning en plus.
+**Objectif :** VMHub devient une plateforme multi-hyperviseurs, avec le versioning dans l'interface.
 
 Dans cet ordre :
 
 1. **Server + Agent** : API Agent, enrôlement par jeton, mTLS, API REST du Server, authentification
-2. **Gestion de la plateforme** : tableau de bord des nœuds, cycle de vie des VM, modèles, console (noVNC), stockage, réseaux, supervision
+2. **Gestion** : tableau de bord des nœuds, cycle de vie des VM, modèles de VM, console (noVNC), supervision
 3. **`node-02`** créé par VMHub sur `node-01`, puis enrôlé
-4. **Versioning dans l'interface** : graphe en direct, vignettes, chrono, `commit --with-ram`
+4. **Versioning dans l'interface** : graphe en direct, vignettes, chrono
 5. **Multi-hyperviseur** : `remote`, `push`, `pull`, `clone`, `fork` entre `node-01` et `node-02`
-6. **Collaboration** : pull requests de VM, CI de VM (`.vmgit-ci.yml`)
 
-**Démo de fin de jalon :** tableau de bord avec deux nœuds, puis scénario complet « enseignant / étudiant » : VM créée depuis un modèle, fork, commit, CI verte, pull request validée, push vers `node-02`.
-
----
-
-## V3 — Bonus *(semaine 6, si la V2 est terminée)*
-
-À choisir selon le temps restant, **dans cet ordre de priorité** :
-
-1. `rewind` (barre de temps)
-2. `bisect`
-3. Hooks `pre-commit` (détection de secrets)
-4. Tests de chaos
-5. `stash`, `cherry-pick`, `gc`, `run --ephemeral`
+**Démo de fin de jalon (jeudi 10 au soir) :** tableau de bord avec deux nœuds, VM créée depuis un modèle, fork, commit, graphe dans l'interface, push vers `node-02` et démarrage de la VM sur `node-02`.
 
 ---
 
-## Rendu final *(semaine 6)*
+## V3 — Bonus *(seulement si V2 est terminée avant le jeudi 10)*
 
-- README complet : installation, utilisation, tests, exemple de journal réel, limites
-- Schéma d'architecture final
-- Contributions de chaque membre
-- Bilan IA de chaque membre + total du groupe
-- Vérification qu'aucun secret n'est dans le dépôt
-- **Vidéo ≤ 15 minutes**, chaque membre parle, avec une erreur volontaire
+Ces fonctionnalités ont été **sorties du périmètre obligatoire** pour tenir le délai. Elles sont prises **dans cet ordre de priorité** :
 
-> **Gel des fonctionnalités** 3 jours avant le rendu : plus de nouvelles fonctionnalités, uniquement des corrections, la documentation et la vidéo.
+1. Stockage et réseaux (listes et création simple) — renforce l'aspect « à la Proxmox »
+2. Pull requests de VM
+3. CI de VM (`.vmgit-ci.yml`)
+4. `bisect`
+5. `commit --with-ram`, puis `rewind`
+6. Hooks `pre-commit`, tests de chaos, `stash`, `cherry-pick`, `gc`, `run --ephemeral`
+
+Ce qui n'est pas fait est listé honnêtement dans les **limites connues** du README.
+
+---
+
+## Rendu final *(vendredi 11 → dimanche 13 déc.)*
+
+> **Gel des fonctionnalités le vendredi 11 au matin** : plus de nouvelles fonctionnalités, uniquement des corrections, la documentation et la vidéo.
+
+| Jour | À faire |
+|---|---|
+| **Vendredi 11** | Corrections, README complet (installation testée, utilisation, tests, exemple de journal réel, limites), schéma d'architecture final, scan des secrets |
+| **Samedi 12** | Script de la vidéo, répétition, **tournage** (tag `demo-propre` posé avant), bilan IA de chaque membre |
+| **Dimanche 13** | Montage, dernière relecture du README et du bilan IA, **rendu** |
+
+La vidéo (15 minutes maximum, chaque membre parle) montre : l'architecture et la répartition des tâches, une démo réelle, **une erreur volontaire et sa prise en charge**, les tests, les difficultés et les limites, et l'utilisation de l'IA avec les dépenses.

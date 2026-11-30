@@ -82,7 +82,7 @@ Des petits commits fréquents, chacun avec un message clair.
 
 ### Relecture
 
-- Relecture demandée → réponse sous **24 h** (au moins un commentaire).
+- Relecture demandée → réponse **dans la demi-journée** (au moins un commentaire). Le projet ne dure que deux semaines.
 - On relit le code, mais on **teste aussi la branche** si elle touche aux VM.
 - Les remarques sont constructives et précises : « ce cas n'est pas géré quand… », pas « c'est faux ».
 
@@ -106,11 +106,13 @@ Une issue n'est terminée que si :
 
 | Quand | Quoi | Durée |
 |---|---|---|
-| **Chaque semaine** (jour fixe) | Point d'équipe : fait / à faire / bloqué, mise à jour du tableau | 15 min |
+| **Chaque jour** (heure fixe) | Point d'équipe : fait / à faire / bloqué, mise à jour du tableau | 10 min |
 | **Fin de chaque jalon** | Démo interne : on vérifie que tout marche ensemble sur node-01 avant de passer au jalon suivant | 30 min |
 | **En continu** | Une question ou un blocage → on le signale tout de suite dans l'issue | — |
 
 **Règle d'or :** on ne commence pas la V2 tant que la V1 ne fonctionne pas de bout en bout.
+
+**Calendrier :** rendu le **dimanche 13 décembre 2026**, gel des fonctionnalités le **vendredi 11 décembre**. Voir [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ---
 
