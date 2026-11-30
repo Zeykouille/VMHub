@@ -136,9 +136,7 @@ def branch(
 @app.command(rich_help_panel="Commandes de base")
 def checkout(
     rev: RevArg,
-    force: Annotated[
-        bool, typer.Option("--force", "-f", help="Ignore les changements non commités.")
-    ] = False,
+    force: Annotated[bool, typer.Option("--force", "-f", help="Ignore les changements non commités.")] = False,
 ) -> None:
     """Bascule la VM sur une branche ou un commit."""
     _not_implemented("checkout", 12)
