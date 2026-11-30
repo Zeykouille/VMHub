@@ -1,5 +1,7 @@
 # VMHub — plateforme de virtualisation KVM versionnée
 
+[![CI](https://github.com/Zeykouille/VMHub/actions/workflows/ci.yml/badge.svg)](https://github.com/Zeykouille/VMHub/actions/workflows/ci.yml)
+
 > **TP final — Développement d'une solution basée sur KVM · Parcours B (composant alternatif)**
 >
 > **Positionnement :** VMHub est un **composant alternatif** qui remplace et améliore la gestion des snapshots de `virsh` / libvirt (parcours B). Il est livré dans une plateforme qui couvre aussi l'ensemble des fonctions du parcours A : authentification, inventaire, création, démarrage, arrêt, suppression, stockage, réseau et snapshots (versions).
@@ -418,6 +420,20 @@ pip install -e ".[agent]"
 
 vmgit --help                                    # la commande est disponible partout
 vmhub-agent enroll --server https://<serveur> --token <jeton à usage unique>
+```
+
+### Pour développer (macOS ou Linux, sans KVM)
+
+Le dépôt `.vmgit/`, la commande `vmgit` et les tests unitaires fonctionnent sans KVM ni libvirt :
+
+```bash
+git clone git@github.com:Zeykouille/VMHub.git && cd VMHub
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+
+vmgit --help
+pytest             # tests unitaires
+ruff check .       # linter (lancé aussi par la CI sur chaque pull request)
 ```
 
 ### Sur le serveur (Server)
