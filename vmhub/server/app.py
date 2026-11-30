@@ -21,10 +21,12 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from ..audit import AuditLog
+from ..nodes import LocalNode
+from ..pki import CertificateAuthority
 from . import security as sec
+from .agent_client import AgentNode
 from .api import install_api
 from .db import Database
-from .nodes import LocalNode
 
 HERE = Path(__file__).parent
 COOKIE = "vmhub_session"
@@ -53,6 +55,10 @@ class Settings:
         return self.data_dir / "audit.jsonl"
 
     @property
+    def pki_dir(self) -> Path:
+        return self.data_dir / "pki"
+
+    @property
     def repos_dir(self) -> Path:
         """Dépôts .vmgit/ lus directement par le Server (en attendant les Agents, issue #41)."""
         return self.data_dir / "repos"
@@ -78,6 +84,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     db = Database(settings.db_path)
     db.init()
     audit = AuditLog(settings.audit_path)
+    ca = CertificateAuthority(settings.pki_dir)
+    ca.ensure()
     templates = Jinja2Templates(directory=str(HERE / "templates"))
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.db, app.state.audit, app.state.settings = db, audit, settings
@@ -331,7 +339,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         end_session(request, resp)
         return resp
 
-    install_api(app, LocalNode(settings.node_name, settings.repos_dir), audit, current, client_ip)
+    local = LocalNode(settings.node_name, settings.repos_dir)
+    agents: dict[str, AgentNode] = {}
+
+    def nodes() -> dict:
+        """Nœud local (s'il a des VM) + un client par Agent enrôlé, relu à chaque requête."""
+        out: dict = {local.name: local} if local.vm_names() else {}
+        registered = {row["name"]: row for row in db.list_nodes()}
+        for name in list(agents):
+            if name not in registered or agents[name].address != registered[name]["address"]:
+                agents.pop(name).close()
+        for name, row in registered.items():
+            if name not in agents:
+                agents[name] = AgentNode(name, row["address"], ca.ca_cert_path, ca.client_cert_path, ca.client_key_path)
+            out[name] = agents[name]
+        return out
+
+    install_api(app, nodes, db, ca, audit, current, client_ip)
     return app
 
 

@@ -294,6 +294,14 @@ Les sous-commandes sont écrites avec Typer : une fonction par commande, et l'ai
 - L'Agent remonte régulièrement l'état du nœud et des VM (CPU, RAM, disque) pour la supervision.
 - La console passe par le Server : le navigateur ouvre une connexion WebSocket authentifiée vers le Server, qui la relaie jusqu'au VNC de la VM via l'Agent. **Le VNC n'est jamais exposé.**
 
+### Server et Agents (en place)
+
+- `vmhub-server enroll-token node-01` crée un jeton à usage unique ; `vmhub-agent enroll` l'échange contre un certificat signé par la **CA interne** du Server. La clé privée de l'Agent est générée sur l'hyperviseur et n'en sort jamais.
+- `vmhub-agent run` expose l'API interne de l'Agent (`/agent/v1/...`) en **TLS mutuel** : seul le Server, avec son certificat « client », est accepté.
+- Côté Server, chaque nœud est un `LocalNode` (dépôts de la machine) ou un `AgentNode` (Agent distant) avec exactement les mêmes opérations : l'API et l'interface ne font pas la différence.
+- Les rôles sont vérifiés par le Server ; l'Agent reçoit le nom de l'utilisateur pour son journal d'audit.
+- Testé de bout en bout (`tests/test_agent.py`) : enrôlement, commit à travers l'Agent, refus d'un client sans certificat ou avec un certificat d'Agent, jeton réutilisé, nœud injoignable.
+
 ### Le dépôt `.vmgit/` : le modèle de données de Git
 
 Chaque VM versionnée possède un dépôt `.vmgit/`, organisé comme `.git/` :

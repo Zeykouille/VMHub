@@ -64,6 +64,7 @@ flowchart TB
 | Serveur Oracle : port 51820/udp ouvert dans la **Security List Oracle** | Fait (30 nov.), vérifié : des paquets de test arrivent jusqu'au pare-feu de la VM |
 | Serveur Oracle : utilisateur système `vmhub` (`/opt/vmhub`, sans shell) | Fait (30 nov.) |
 | Serveur Oracle : **VMHub Server** en ligne (connexion + MFA obligatoire) | Fait (30 nov.) |
+| Serveur Oracle : **CA interne** pour le TLS mutuel Server ↔ Agents (`/var/lib/vmhub/pki`, droits 600) | Fait (30 nov.) |
 | `node-01` (PC) | À faire (accès au PC nécessaire) |
 | `node-02` | À faire (après `node-01` et l'Agent) |
 
@@ -109,6 +110,39 @@ ssh b1 'sudo -u vmhub env $(sudo cat /etc/vmhub/server.env | xargs) /opt/vmhub/v
 ssh b1 'sudo -u vmhub env $(sudo cat /etc/vmhub/server.env | xargs) /opt/vmhub/venv/bin/vmhub-server reset-user <nom>'     # téléphone perdu
 ssh b1 'sudo -u vmhub env $(sudo cat /etc/vmhub/server.env | xargs) /opt/vmhub/venv/bin/vmhub-server disable-user <nom>'
 ```
+
+## Installer un Agent sur un hyperviseur (node-01, node-02)
+
+L'Agent tourne sur chaque hyperviseur et n'écoute **que sur son adresse WireGuard**. Il n'accepte que le Server, en **TLS mutuel** : le Server présente un certificat client signé par la CA interne de VMHub (`/var/lib/vmhub/pki`), et vérifie le certificat de l'Agent avec la même CA.
+
+1. **Sur le serveur Oracle**, créer un jeton d'enrôlement à usage unique (30 minutes) :
+
+```bash
+ssh b1 'sudo -u vmhub env $(sudo cat /etc/vmhub/server.env | xargs) /opt/vmhub/venv/bin/vmhub-server enroll-token node-01'
+```
+
+2. **Sur l'hyperviseur**, installer VMHub (comme sur le serveur, avec `pip install "<wheel>[agent]"`), puis enrôler l'Agent. Sa clé privée est générée sur place et ne quitte jamais la machine ; seule une demande de signature (CSR) est envoyée :
+
+```bash
+sudo install -d -o vmhub -g vmhub -m 700 /var/lib/vmhub-agent
+sudo -u vmhub env VMHUB_AGENT_DIR=/var/lib/vmhub-agent /opt/vmhub/venv/bin/vmhub-agent enroll \
+  --server https://vmhub.145-241-168-34.sslip.io --token <jeton> --name node-01 --address 10.10.0.11:8443
+```
+
+3. Installer et démarrer le service ([deploy/vmhub-agent.service](../deploy/vmhub-agent.service)) :
+
+```bash
+sudo cp deploy/vmhub-agent.service /etc/systemd/system/ && sudo systemctl enable --now vmhub-agent
+```
+
+Le nœud apparaît alors dans l'interface. `vmhub-server nodes` liste les hyperviseurs enrôlés, `vmhub-server remove-node <nœud>` en retire un (le Server ne lui envoie plus d'ordres).
+
+| Contrôle | Détail |
+|---|---|
+| Jeton d'enrôlement | Usage unique, 30 minutes, lié au nom du nœud, stocké sous forme d'empreinte ; 10 échecs par IP → blocage 15 minutes |
+| Certificat de l'Agent | Nom imposé par le Server (`vmhub-agent-<nœud>`), valable pour son adresse WireGuard uniquement, usage « serveur » |
+| Certificat du Server | Usage « client » : le certificat d'un Agent ne permet pas de se faire passer pour le Server |
+| Nœud injoignable | Signalé dans l'interface sans bloquer les autres nœuds (erreur 503 pour ses VM) |
 
 ### Journal d'audit
 
