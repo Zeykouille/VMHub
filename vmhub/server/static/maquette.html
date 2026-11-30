@@ -676,6 +676,18 @@ $("#login-btn").onclick = () => {
   state.sel = { type: "vm", name: "debian-lab" }; state.tab.vm = "Versions"; render();
 };
 render();
+
+// Version servie par VMHub Server : la vraie connexion (mot de passe + MFA) a déjà eu lieu.
+if (window.VMHUB_SESSION) {
+  $("#login-user").value = window.VMHUB_SESSION.user;
+  $("#login-role").value = window.VMHUB_SESSION.role;
+  $("#login-btn").click();
+  const out = document.createElement("form");
+  out.method = "post"; out.action = "/logout"; out.style.margin = "0";
+  out.innerHTML = '<button class="btn sm" type="submit">Se déconnecter</button>';
+  document.querySelector(".top-bar").appendChild(out);
+  document.querySelector(".Label.maquette").textContent = "Données simulées";
+}
 </script>
 </body>
 </html>

@@ -1,0 +1,36 @@
+# VMHub Server — service systemd (serveur Oracle Cloud)
+# Installation : voir docs/INFRASTRUCTURE.md, section « Déploiement de VMHub Server »
+[Unit]
+Description=VMHub Server (interface web et API)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=vmhub
+Group=vmhub
+EnvironmentFile=/etc/vmhub/server.env
+ExecStart=/opt/vmhub/venv/bin/vmhub-server run --host 127.0.0.1 --port 8100
+Restart=on-failure
+RestartSec=3
+
+# Durcissement : le service ne voit que ce dont il a besoin
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/vmhub
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -498,6 +498,18 @@ Qualité et temps
 | **Développeur** | + démarrer / arrêter ses VM, console, `commit`, `branch`, `checkout`, `fork`, ouverture de PR |
 | **Admin** | + créer / supprimer des VM, stockage, réseaux, enrôlement des nœuds, validation de PR sur `main`, `gc`, `push --force` |
 
+### Connexion et double authentification (en place)
+
+- Comptes créés par un administrateur, avec un **lien d'activation à usage unique** (30 minutes) : personne ne choisit le mot de passe d'un autre.
+- Mot de passe de 12 caractères minimum, stocké avec **scrypt** (sel aléatoire).
+- **Double authentification obligatoire (TOTP)** : QR code à scanner avec une application d'authentification, code à 6 chiffres à chaque connexion, refus de la réutilisation d'un code.
+- **8 codes de secours** à usage unique, affichés une seule fois, stockés sous forme d'empreinte.
+- **Blocage 15 minutes** après 5 échecs pour un compte (20 pour une adresse IP).
+- Sessions dans des cookies `HttpOnly`, `Secure`, `SameSite=Strict`, d'une durée de 8 heures ; jetons stockés sous forme d'empreinte.
+- Vérification de l'origine des formulaires (protection CSRF), en-têtes de sécurité (CSP, HSTS, `X-Frame-Options`).
+- Chaque connexion, refus, blocage et action d'administration est écrit dans le journal d'audit, avec l'adresse IP réelle du client.
+- Prévu : clés d'accès (passkeys / WebAuthn) en plus du TOTP.
+
 ### Opérations sensibles
 
 - **Confirmation explicite** pour les opérations destructrices (suppression de VM ou de branche, `gc`, `checkout --force`).

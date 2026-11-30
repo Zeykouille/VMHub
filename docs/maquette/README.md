@@ -1,9 +1,9 @@
 # Maquette de l'interface web
 
-Maquette cliquable de l'interface de VMHub Server, réalisée avant le développement pour valider la disposition et le style. **Tout est simulé dans le navigateur** : aucune VM réelle n'est touchée, et la page se remet à zéro quand on la recharge.
+Maquette cliquable de l'interface de VMHub Server, réalisée avant le développement pour valider la disposition et le style. **Les données sont simulées dans le navigateur** : aucune VM réelle n'est touchée, et la page se remet à zéro quand on la recharge.
 
-- **En ligne :** https://vmhub.145-241-168-34.sslip.io
-- **En local :** ouvrir `docs/maquette/index.html` dans un navigateur (un seul fichier, aucune dépendance).
+- **En ligne :** https://vmhub.145-241-168-34.sslip.io — derrière la **vraie connexion de VMHub Server** (mot de passe + double authentification).
+- **Fichier :** `vmhub/server/static/maquette.html` (un seul fichier, aucune dépendance). Il s'ouvre aussi directement dans un navigateur : un faux écran de connexion permet alors de choisir le rôle simulé.
 
 ## Ce qu'elle montre
 
@@ -29,23 +29,6 @@ Chaque refus apparaît dans le journal d'audit.
 
 Thème sombre uniquement, inspiré de GitHub (structure, composants, page des commits, diff), avec l'identité de VMHub : couleurs sarcelle et violet, logo « couches de disque + branche », liseré en dégradé, et la vue de la chaîne qcow2.
 
-## Déploiement sur le serveur Oracle
+## Déploiement
 
-Le serveur héberge d'autres sites : la maquette est servie par **un bloc Caddy séparé**, sans toucher aux autres.
-
-```caddyfile
-vmhub.145-241-168-34.sslip.io {
-	root * /var/www/vmhub-maquette
-	file_server
-	header X-Robots-Tag "noindex, nofollow"
-}
-```
-
-Procédure suivie :
-
-1. sauvegarde de `/etc/caddy/Caddyfile` (`Caddyfile.avant-vmhub.<date>`) ;
-2. ajout du bloc dans une copie, puis `caddy validate` sur la copie ;
-3. remplacement du fichier et `systemctl reload caddy` (rechargement à chaud, sans coupure) uniquement si la validation passe ;
-4. vérification que les autres sites répondent comme avant.
-
-Mettre à jour la maquette revient à remplacer `/var/www/vmhub-maquette/index.html` : la configuration de Caddy n'a pas à être modifiée.
+La maquette est servie par VMHub Server, après connexion. Le déploiement est décrit dans [docs/INFRASTRUCTURE.md](../INFRASTRUCTURE.md), section « Déploiement de VMHub Server ».

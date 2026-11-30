@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Codes de secours{% endblock %}
+{% block content %}
+<h1>Double authentification activée</h1>
+<div class="card wide">
+  <div class="flash warn">Notez ces <b>codes de secours</b> maintenant : ils ne seront <b>plus jamais affichés</b>. Chacun permet une seule connexion si vous perdez votre téléphone.</div>
+  <div class="codes">{% for c in codes %}<code>{{ c }}</code>{% endfor %}</div>
+  <a class="btn" href="/" style="display:flex;align-items:center;justify-content:center;text-decoration:none">J'ai noté mes codes, continuer</a>
+</div>
+{% endblock %}
