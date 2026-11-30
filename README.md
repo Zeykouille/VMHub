@@ -6,6 +6,12 @@
 
 > 🚧 **Statut : projet en cours de développement.** Ce README décrit la cible du projet. Les sections marquées *(à venir)* seront complétées au fil de l'avancement.
 
+📌 **Documents du projet :**
+[Méthode de travail](CONTRIBUTING.md) ·
+[Roadmap](docs/ROADMAP.md) ·
+[Infrastructure](docs/INFRASTRUCTURE.md) ·
+[Journal IA](docs/journal-ia.md)
+
 ---
 
 ## Sommaire
@@ -278,6 +284,7 @@ Comme Git, `push` n'envoie que les couches (commits) que le remote ne possède p
 | libguestfs | ♻️ Réutilisé | Lecture des systèmes de fichiers des disques |
 | noVNC + websockify | ♻️ Réutilisé | Affichage de l'écran des VM dans le navigateur |
 | FastAPI, Typer, SQLite | ♻️ Réutilisé | Frameworks et stockage |
+| Proxmox VE, WireGuard, Caddy | ♻️ Réutilisé | Infrastructure du labo uniquement (voir [INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md)) |
 | Moteur de versions (commits, branches, checkout, gc) | 🛠️ Développé | Cœur du projet |
 | Format de dépôt `.vmgit/` (HEAD, refs, commits, objects) | 🛠️ Développé | Modèle de données inspiré de Git |
 | Exécutable `vmgit` et sous-commandes externes `vmgit-*` | 🛠️ Développé | Interface en ligne de commande |
@@ -295,6 +302,8 @@ Comme Git, `push` n'envoie que les couches (commits) que le remote ne possède p
 > *(à venir — les commandes exactes seront fixées avec la première version)*
 
 ### Prérequis
+
+> L'infrastructure du groupe (Proxmox, hyperviseurs `hv1` / `hv2` avec KVM imbriqué, VM publique, WireGuard) est décrite dans **[docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md)**.
 
 - Une machine **Linux** avec virtualisation matérielle activée (KVM ne fonctionne pas sous macOS ni Windows)
 - KVM, QEMU, libvirt (`libvirtd` actif)
@@ -419,6 +428,9 @@ Exemple de journal *(illustratif)* :
 
 ## 11. Feuille de route
 
+Planning détaillé : **[docs/ROADMAP.md](docs/ROADMAP.md)**. Suivi des tâches : tableau GitHub Projects et jalons des issues. Règles de travail : **[CONTRIBUTING.md](CONTRIBUTING.md)**.
+
+- [ ] **M0 — Mise en place** : labo Proxmox (`hv1`, `hv2`), WireGuard, squelette du projet, CI
 - [ ] **V1 — Socle** : `init`, `commit`, `branch`, `checkout`, `log`, `diff`, `tag`, rôles, audit, CLI
 - [ ] **V2 — Plateforme** : API + interface web (graphe, écran en direct, vignettes), `commit --with-ram`, remotes, `fork`, pull requests, CI
 - [ ] **V3 — Bonus** : rewind, `bisect`, tests de chaos, hooks, `stash`, `cherry-pick`, `gc`, VM éphémères

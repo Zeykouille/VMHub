@@ -1,0 +1,44 @@
+# --- Secrets et configurations locales (ne JAMAIS versionner) ---
+.env
+.env.*
+!.env.example
+config/*.toml
+!config/*.example.toml
+config/wireguard/*.conf
+*.key
+*.pem
+id_rsa*
+id_ed25519*
+
+# --- Données VMHub locales ---
+.vmgit/
+*.qcow2
+*.img
+*.iso
+logs/
+*.jsonl
+!docs/examples/*.jsonl
+*.sqlite
+*.db
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Front-end ---
+node_modules/
+
+# --- Éditeurs / OS ---
+.DS_Store
+.idea/
+.vscode/
+*.swp
