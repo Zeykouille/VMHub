@@ -1,0 +1,681 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VMHub — maquette</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0d1117; --bg-subtle: #161b22; --bg-muted: #21262d; --border: #30363d; --border-muted: #21262d;
+  --fg: #e6edf3; --fg-muted: #8d96a0; --accent: #2dd4bf; --accent-subtle: rgba(45,212,191,.12); --accent-emph: #14b8a6;
+  --brand-2: #a78bfa; --brand-grad: linear-gradient(90deg, #2dd4bf, #a78bfa);
+  --success: #3fb950; --success-subtle: rgba(46,160,67,.15); --btn-primary: #0f766e; --btn-primary-hover: #0d9488;
+  --danger: #f85149; --danger-subtle: rgba(248,81,73,.1); --attention: #d29922; --attention-subtle: rgba(187,128,9,.15);
+  --done: #a371f7; --done-subtle: rgba(163,113,247,.15); --header: #010409;
+  --shadow: 0 0 transparent; --overlay: 0 8px 24px #010409;
+  --diff-add: rgba(46,160,67,.15); --diff-add-num: rgba(63,185,80,.3); --diff-del: rgba(248,81,73,.1); --diff-del-num: rgba(248,81,73,.3);
+  --console: #010409; --neutral: rgba(110,118,129,.4);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; color: var(--fg); background: var(--bg); }
+button, select, input { font: inherit; color: inherit; }
+a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vertical-align: text-bottom; flex: none; }
+.mono, code { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; font-size: 12px; }
+.muted { color: var(--fg-muted); }
+
+/* ---------- structure */
+.app { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+.top { background: var(--header); border-bottom: 1px solid var(--border); position: relative; }
+.top::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--brand-grad); }
+.wordmark { font-weight: 700; font-size: 16px; letter-spacing: -.2px; margin-right: 4px; }
+.wordmark span { background: var(--brand-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.top-bar { display: flex; align-items: center; gap: 12px; padding: 14px 24px 8px; }
+.logo { width: 32px; height: 32px; border-radius: 9px; background: #0b1a1f; border: 1px solid rgba(45,212,191,.35); display: grid; place-items: center; flex: none; box-shadow: 0 0 18px rgba(45,212,191,.15); }
+.logo svg { width: 20px; height: 20px; }
+.crumbs { display: flex; align-items: center; gap: 6px; font-size: 14px; flex-wrap: wrap; min-width: 0; }
+.crumbs a { color: var(--fg); padding: 2px 6px; border-radius: 6px; }
+.crumbs a:hover { background: var(--bg-muted); text-decoration: none; }
+.crumbs b { padding: 2px 6px; }
+.crumbs .sep { color: var(--fg-muted); }
+.Label.maquette { margin-left: 4px; }
+.spacer { flex: 1; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, #54aeff, #8250df); color: #fff; display: grid; place-items: center; font-weight: 600; flex: none; }
+.avatar.sm { width: 20px; height: 20px; font-size: 10px; }
+.avatar.c-bob { background: linear-gradient(135deg, #4ac26b, #1a7f37); } .avatar.c-carol { background: linear-gradient(135deg, #ff8182, #cf222e); }
+.avatar.c-admin { background: linear-gradient(135deg, #d4a72c, #9a6700); }
+.unav { display: flex; gap: 8px; padding: 0 24px; overflow-x: auto; }
+.unav .tab { display: flex; align-items: center; gap: 8px; padding: 8px 8px 10px; cursor: pointer; color: var(--fg); border-bottom: 2px solid transparent; white-space: nowrap; border-radius: 6px 6px 0 0; }
+.unav .tab:hover .tab-in { background: var(--bg-muted); }
+.unav .tab-in { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 6px; }
+.unav .tab.active { border-image: var(--brand-grad) 1; font-weight: 600; }
+.unav .tab.active svg { color: var(--accent); }
+.unav .tab svg { color: var(--fg-muted); }
+.Counter { display: inline-block; min-width: 20px; padding: 0 6px; font-size: 12px; font-weight: 500; line-height: 18px; text-align: center; background: var(--neutral); border-radius: 2em; }
+
+.body { display: grid; grid-template-columns: 280px 1fr; min-height: 0; }
+.body.with-footer { grid-template-rows: 1fr; }
+aside { border-right: 1px solid var(--border); overflow: auto; padding: 16px 8px 16px 16px; }
+.side-title { font-size: 12px; font-weight: 600; color: var(--fg-muted); padding: 12px 8px 6px; }
+.side-title:first-child { padding-top: 0; }
+.tree-item { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: pointer; position: relative; color: var(--fg); white-space: nowrap; user-select: none; }
+.tree-item:hover { background: var(--bg-muted); }
+.tree-item.active { background: var(--bg-muted); font-weight: 600; }
+.tree-item.active::before { content: ""; position: absolute; left: -8px; top: 6px; bottom: 6px; width: 4px; border-radius: 6px; background: var(--accent-emph); }
+.tree-item svg { color: var(--fg-muted); }
+.tree-item.l1 { padding-left: 24px; } .tree-item.l2 { padding-left: 44px; }
+.state { width: 8px; height: 8px; border-radius: 50%; flex: none; margin-left: auto; }
+.state.on { background: var(--success); box-shadow: 0 0 0 3px rgba(63,185,80,.15); } .state.off { background: var(--border); }
+
+.content { overflow: auto; display: flex; flex-direction: column; min-width: 0; }
+main { padding: 24px; max-width: 1280px; width: 100%; }
+.page-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+h1 { font-size: 24px; font-weight: 600; margin: 0; }
+h2 { font-size: 16px; font-weight: 600; margin: 0; }
+.sub { color: var(--fg-muted); margin-bottom: 16px; }
+
+/* ---------- composants Primer */
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; font-size: 14px; font-weight: 500; line-height: 20px; white-space: nowrap; cursor: pointer; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-subtle); color: var(--fg); box-shadow: var(--shadow); }
+.btn:hover { background: var(--bg-muted); }
+.btn svg { color: var(--fg-muted); }
+.btn.sm { height: 28px; padding: 0 8px; font-size: 12px; }
+.btn.primary { background: var(--btn-primary); border-color: rgba(31,35,40,.15); color: #fff; }
+.btn.primary:hover { background: var(--btn-primary-hover); } .btn.primary svg { color: #fff; }
+.btn.danger { color: var(--danger); } .btn.danger:hover { background: var(--danger); color: #fff; border-color: var(--danger); }
+.btn.danger:hover svg { color: #fff; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn-group { display: inline-flex; } .btn-group .btn { border-radius: 0; margin-left: -1px; } .btn-group .btn:first-child { border-radius: 6px 0 0 6px; margin-left: 0; } .btn-group .btn:last-child { border-radius: 0 6px 6px 0; }
+.toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 16px; }
+.Label { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; font-size: 12px; font-weight: 500; line-height: 18px; border: 1px solid var(--border); border-radius: 2em; white-space: nowrap; }
+.Label.success { color: var(--success); border-color: var(--success); } .Label.danger { color: var(--danger); border-color: var(--danger); }
+.Label.attention { color: var(--attention); border-color: var(--attention); } .Label.accent { color: var(--accent); border-color: var(--accent); }
+.Label.done { color: var(--done); border-color: var(--done); }
+.State { display: inline-flex; align-items: center; gap: 4px; padding: 5px 12px; font-size: 14px; font-weight: 500; line-height: 20px; color: #fff; border-radius: 2em; }
+.State.on { background: var(--btn-primary); } .State.off { background: #6e7781; }
+.Box { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+.Box-header { padding: 12px 16px; background: var(--bg-subtle); border-bottom: 1px solid var(--border); border-radius: 6px 6px 0 0; display: flex; align-items: center; gap: 8px; }
+.Box-row { padding: 12px 16px; border-top: 1px solid var(--border-muted); display: flex; align-items: center; gap: 12px; }
+.Box-row:first-of-type { border-top: none; }
+.Box-row.click { cursor: pointer; } .Box-row.click:hover { background: var(--bg-subtle); }
+.Box-row.sel { background: var(--accent-subtle); }
+.Box-body { padding: 16px; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.stat { font-size: 32px; font-weight: 600; line-height: 1.2; }
+.kv { display: grid; grid-template-columns: 140px 1fr; gap: 6px 12px; font-size: 14px; }
+.kv > div:nth-child(odd) { color: var(--fg-muted); }
+.Progress { display: flex; height: 8px; background: var(--bg-muted); border-radius: 6px; overflow: hidden; margin: 6px 0 12px; }
+.Progress > span { background: var(--success); } .Progress.warn > span { background: var(--attention); }
+.flash { padding: 16px; border: 1px solid; border-radius: 6px; margin-bottom: 16px; display: flex; gap: 10px; align-items: flex-start; }
+.flash.warn { background: var(--attention-subtle); border-color: rgba(212,167,44,.4); }
+.flash svg { color: var(--attention); margin-top: 2px; }
+table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.tbl th, .tbl td { text-align: left; padding: 8px 16px; border-top: 1px solid var(--border-muted); font-size: 14px; }
+.tbl thead th { background: var(--bg-subtle); border-top: none; font-weight: 600; font-size: 12px; color: var(--fg-muted); }
+.tbl tr.click { cursor: pointer; } .tbl tr.click:hover td { background: var(--bg-subtle); }
+
+/* ---------- Versions (page des commits) */
+.versions { display: grid; grid-template-columns: minmax(420px, 1.3fr) minmax(320px, 1fr); gap: 24px; align-items: start; }
+.day { display: flex; align-items: center; gap: 8px; color: var(--fg-muted); font-size: 14px; margin: 0 0 8px; }
+.commits { position: relative; }
+.Box-row.commit-row { padding: 0 16px 0 0; height: 62px; }
+.commit-row .g { width: 64px; flex: none; align-self: stretch; }
+.commit-row .meta { flex: 1; min-width: 0; }
+.commit-row .msg { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.commit-row .by { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-muted); margin-top: 2px; }
+.commit-row .by b { color: var(--fg); font-weight: 600; }
+.ci-ok { color: var(--success); } .ci-err { color: var(--danger); }
+.sha { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.thumb { width: 56px; height: 36px; border-radius: 6px; flex: none; border: 1px solid var(--border); background: #0d1117; position: relative; overflow: hidden; }
+.thumb i { position: absolute; left: 6px; height: 3px; background: #30363d; border-radius: 2px; }
+.ref { display: inline-flex; align-items: center; gap: 3px; font: 500 12px/18px ui-monospace, Menlo, monospace; padding: 0 6px; border-radius: 6px; margin-right: 6px; background: var(--accent-subtle); color: var(--accent); vertical-align: 1px; }
+.ref.head { background: var(--brand-grad); color: #04201c; font-weight: 600; } .ref.tag { background: var(--attention-subtle); color: var(--attention); }
+.select-menu { position: relative; display: inline-block; }
+.menu { position: absolute; top: 36px; left: 0; z-index: 5; width: 280px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--overlay); padding: 8px; display: none; }
+.menu.open { display: block; }
+.menu .mh { font-size: 12px; font-weight: 600; padding: 6px 8px; color: var(--fg-muted); }
+.menu .mi { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.menu .mi:hover { background: var(--bg-muted); }
+.menu .mi .chk { width: 16px; color: var(--fg); }
+
+/* diff */
+.file { border: 1px solid var(--border); border-radius: 6px; margin-top: 12px; overflow: hidden; }
+.file-h { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--bg-subtle); border-bottom: 1px solid var(--border); font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+.file-h .n { margin-left: auto; font-weight: 600; } .file-h .n .p { color: var(--success); } .file-h .n .m { color: var(--danger); }
+.diffstat { display: inline-flex; gap: 1px; margin-left: 6px; } .diffstat i { width: 8px; height: 8px; display: inline-block; }
+.dl { display: grid; grid-template-columns: 40px 1fr; font-family: ui-monospace, Menlo, monospace; font-size: 12px; line-height: 20px; }
+.dl .num { text-align: right; padding-right: 8px; color: var(--fg-muted); }
+.dl .c { padding-left: 8px; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.dl.add { background: var(--diff-add); } .dl.add .num { background: var(--diff-add-num); }
+.dl.del { background: var(--diff-del); } .dl.del .num { background: var(--diff-del-num); }
+.dl.ctx .c { color: var(--fg-muted); }
+.file-empty { padding: 8px 12px; font-size: 12px; color: var(--fg-muted); }
+.layers { margin-top: 16px; }
+.layer { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 10px; border-radius: 6px; margin-top: 4px; font-size: 12px; border: 1px solid rgba(45,212,191,.25); background: rgba(45,212,191,.06); }
+.layer.top { border-color: var(--accent); background: rgba(45,212,191,.14); }
+.layer .sha { color: var(--accent); }
+.layer .sz { margin-left: auto; color: var(--fg-muted); }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: 2em; font: 600 12px/20px ui-monospace, Menlo, monospace; background: var(--accent-subtle); color: var(--accent); }
+
+/* console */
+.console { background: var(--console); color: #c9d1d9; border-radius: 6px; padding: 16px; height: 380px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; white-space: pre-wrap; overflow: auto; border: 1px solid #30363d; }
+.cursor { display: inline-block; width: 8px; height: 15px; background: #c9d1d9; vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* journal en bas */
+.audit { margin: 0 24px 24px; max-width: 1232px; }
+.audit .Box-row { padding: 8px 16px; font-size: 13px; }
+.audit .when { width: 70px; color: var(--fg-muted); font-variant-numeric: tabular-nums; flex: none; }
+.audit .what { flex: 1; min-width: 0; }
+.audit .dur { width: 60px; text-align: right; color: var(--fg-muted); flex: none; }
+
+/* dialogues */
+.overlay { position: fixed; inset: 0; background: rgba(31,35,40,.5); display: none; align-items: flex-start; justify-content: center; padding-top: 12vh; z-index: 10; }
+.overlay.open { display: flex; }
+.dialog { background: var(--bg); border-radius: 12px; width: min(480px, 92vw); box-shadow: var(--overlay); border: 1px solid var(--border); }
+.dialog .dh { padding: 16px; border-bottom: 1px solid var(--border); font-weight: 600; }
+.dialog .db { padding: 16px; }
+.dialog .df { padding: 16px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; }
+.field { margin-bottom: 12px; } .field label { display: block; font-weight: 600; margin-bottom: 4px; font-size: 14px; }
+.input, .dialog select, .field select { width: 100%; height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+.input:focus, select:focus { outline: 2px solid var(--accent-emph); outline-offset: -1px; border-color: var(--accent-emph); }
+.toast { position: fixed; left: 24px; bottom: 24px; background: var(--fg); color: var(--bg); padding: 12px 16px; border-radius: 6px; box-shadow: var(--overlay); opacity: 0; transform: translateY(8px); transition: .2s; pointer-events: none; max-width: 440px; z-index: 20; display: flex; gap: 8px; align-items: center; }
+.toast.show { opacity: 1; transform: none; } .toast.err { background: var(--danger); color: #fff; }
+.toast .bar { width: 4px; align-self: stretch; border-radius: 2px; background: var(--success); } .toast.err .bar { background: #fff; }
+.role-select { height: 32px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); padding: 0 8px; }
+
+/* connexion */
+.login { position: fixed; inset: 0; background: var(--bg-subtle); display: flex; flex-direction: column; align-items: center; padding-top: 10vh; z-index: 30; }
+.login .logo { width: 56px; height: 56px; border-radius: 14px; box-shadow: 0 0 60px rgba(45,212,191,.25); } .login .logo svg { width: 34px; height: 34px; }
+.login { background: radial-gradient(800px 400px at 50% 0%, rgba(45,212,191,.08), transparent), var(--bg); }
+.login h1 { font-size: 24px; font-weight: 300; margin: 20px 0 16px; }
+.login .card { width: min(340px, 92vw); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 16px; }
+.login .note { width: min(340px, 92vw); border: 1px solid var(--border); border-radius: 6px; padding: 16px; margin-top: 16px; text-align: center; font-size: 13px; color: var(--fg-muted); }
+.login .btn { width: 100%; justify-content: center; }
+
+@media (max-width: 860px) {
+  .body { grid-template-columns: 1fr; } aside { border-right: none; border-bottom: 1px solid var(--border); max-height: 200px; }
+  .versions { grid-template-columns: 1fr; } .top-bar { padding: 12px 16px 6px; } main { padding: 16px; } .audit { margin: 0 16px 16px; }
+  .role-label { display: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="login" id="login">
+  <div class="logo"><svg viewBox="0 0 20 20" fill="none"><rect x="3" y="11.5" width="14" height="4.5" rx="1.5" fill="#2dd4bf" opacity=".35"/><rect x="3" y="7" width="14" height="4.5" rx="1.5" fill="#2dd4bf" opacity=".6"/><rect x="3" y="2.5" width="14" height="4.5" rx="1.5" fill="#2dd4bf"/><path d="M14.5 4.8v5.4c0 1.6-1.6 1.6-3 3" stroke="#a78bfa" stroke-width="1.6" stroke-linecap="round"/><circle cx="11.2" cy="13.6" r="1.6" fill="#a78bfa"/></svg></div>
+  <h1>Se connecter à <span class="wordmark" style="font-size:24px">VM<span>Hub</span></span></h1>
+  <div class="card">
+    <div class="field"><label for="login-user">Utilisateur</label><input class="input" id="login-user" value="alice"></div>
+    <div class="field"><label for="login-pass">Mot de passe</label><input class="input" id="login-pass" type="password" value="maquette"></div>
+    <div class="field"><label for="login-role">Rôle simulé</label>
+      <select id="login-role"><option value="lecteur">Lecteur</option><option value="dev" selected>Développeur</option><option value="admin">Admin</option></select></div>
+    <button class="btn primary" id="login-btn">Se connecter</button>
+  </div>
+  <div class="note">Maquette de l'interface — aucune donnée réelle.<br>Dans la vraie version, le rôle est attribué par un administrateur.</div>
+</div>
+
+<div class="app">
+  <div class="top">
+    <div class="top-bar">
+      <div class="logo"><svg viewBox="0 0 20 20" fill="none"><rect x="3" y="11.5" width="14" height="4.5" rx="1.5" fill="#2dd4bf" opacity=".35"/><rect x="3" y="7" width="14" height="4.5" rx="1.5" fill="#2dd4bf" opacity=".6"/><rect x="3" y="2.5" width="14" height="4.5" rx="1.5" fill="#2dd4bf"/><path d="M14.5 4.8v5.4c0 1.6-1.6 1.6-3 3" stroke="#a78bfa" stroke-width="1.6" stroke-linecap="round"/><circle cx="11.2" cy="13.6" r="1.6" fill="#a78bfa"/></svg></div><span class="wordmark">VM<span>Hub</span></span><span class="muted">/</span>
+      <div class="crumbs" id="crumbs"></div>
+      <span class="Label attention maquette">Maquette</span>
+      <div class="spacer"></div>
+      <span class="muted role-label">Rôle simulé</span>
+      <select class="role-select" id="role"><option value="lecteur">Lecteur</option><option value="dev">Développeur</option><option value="admin">Admin</option></select>
+      <div class="avatar" id="avatar" title="alice">A</div>
+    </div>
+    <nav class="unav" id="unav"></nav>
+  </div>
+  <div class="body">
+    <aside id="tree"></aside>
+    <div class="content">
+      <main id="main"></main>
+      <div class="audit Box">
+        <div class="Box-header"><svg class="i" viewBox="0 0 16 16"><path d="M3 2.5h10M3 6h10M3 9.5h6M3 13h4"/></svg><h2 style="font-size:14px">Journal d'audit</h2><span class="muted" style="font-size:12px">— chaque action est enregistrée : qui, quoi, quand, résultat</span></div>
+        <div id="tasks"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="overlay"><div class="dialog" id="dialog"></div></div>
+<div class="toast" id="toast"><span class="bar"></span><span id="toast-msg"></span></div>
+
+<script>
+// ------------------------------------------------------------------ icônes (traits simples, 16 px)
+const I = {
+  dc: '<path d="M2 3.5h12v4H2zM2 8.5h12v4H2z"/><path d="M4.5 5.5h.01M4.5 10.5h.01"/>',
+  server: '<rect x="2" y="2.5" width="12" height="5" rx="1"/><rect x="2" y="8.5" width="12" height="5" rx="1"/><path d="M4.5 5h.01M4.5 11h.01"/>',
+  vm: '<rect x="1.5" y="2.5" width="13" height="9" rx="1.5"/><path d="M5.5 14h5M8 11.5V14"/>',
+  db: '<ellipse cx="8" cy="3.5" rx="5.5" ry="2"/><path d="M2.5 3.5v9c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2v-9M2.5 8c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2"/>',
+  net: '<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/>',
+  tpl: '<rect x="4.5" y="4.5" width="9" height="9" rx="1.5"/><path d="M2.5 11V3.5a1 1 0 0 1 1-1H11"/>',
+  branch: '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="4.5" r="1.5"/><path d="M4.5 5v6M11.5 6c0 3-7 2-7 5"/>',
+  commit: '<circle cx="8" cy="8" r="2.5"/><path d="M1.5 8h4M10.5 8h4"/>',
+  tag: '<path d="M2 2.5v5l6.5 6.5 5-5L7 2.5z"/><circle cx="5" cy="5.5" r=".8"/>',
+  check: '<path d="M3 8.5l3 3 7-7"/>',
+  x: '<path d="M4 4l8 8M12 4l-8 8"/>',
+  play: '<path d="M5 3l8 5-8 5z"/>',
+  stop: '<rect x="4" y="4" width="8" height="8" rx="1"/>',
+  reboot: '<path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5v3h-3"/>',
+  fork: '<circle cx="4" cy="3" r="1.5"/><circle cx="12" cy="3" r="1.5"/><circle cx="8" cy="13" r="1.5"/><path d="M4 4.5v1c0 1.5 4 1.5 4 3.5v2.5M12 4.5v1c0 1.5-4 1.5-4 3.5"/>',
+  upload: '<path d="M8 11V2.5M4.5 6L8 2.5 11.5 6M2.5 11v2.5h11V11"/>',
+  trash: '<path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4"/>',
+  plus: '<path d="M8 3v10M3 8h10"/>',
+  terminal: '<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M4.5 6l2 2-2 2M8.5 10h3"/>',
+  pulse: '<path d="M1.5 8h3l2-4.5 3 9 2-4.5h3"/>',
+  cpu: '<rect x="4" y="4" width="8" height="8" rx="1"/><path d="M6 1.5V4M10 1.5V4M6 12v2.5M10 12v2.5M1.5 6H4M1.5 10H4M12 6h2.5M12 10h2.5"/>',
+  list: '<path d="M3 2.5h10M3 6h10M3 9.5h6M3 13h4"/>',
+  warn: '<path d="M8 2l6.5 11.5h-13z"/><path d="M8 6.5v3M8 11.5h.01"/>',
+  chev: '<path d="M4 6l4 4 4-4"/>',
+  diff: '<path d="M8 2.5v6M5 5.5h6M5 12.5h6"/>',
+};
+const ic = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 16 16">${I[n]}</svg>`;
+
+// ------------------------------------------------------------------ données simulées
+const state = {
+  user: "alice", role: "dev", sel: { type: "datacenter" }, tab: {}, selCommit: null, menu: false,
+  nodes: {
+    "node-01": { label: "PC physique · Ubuntu 24.04 · KVM natif", ip: "10.10.0.11", cpu: 38, cores: 12, ram: [17.6, 32], disk: [412, 1000] },
+    "node-02": { label: "VM imbriquée créée par VMHub", ip: "10.10.0.12", cpu: 22, cores: 4, ram: [4.1, 10], disk: [31, 100] },
+  },
+  vms: [
+    { name: "debian-lab", node: "node-01", status: "on", cpu: 2, ram: 4, disk: 20, ip: "192.168.122.31", os: "Debian 12", dirty: true },
+    { name: "alpine-ci", node: "node-01", status: "off", cpu: 1, ram: 0.5, disk: 4, ip: "—", os: "Alpine 3.20", dirty: false },
+    { name: "node-02", node: "node-01", status: "on", cpu: 4, ram: 10, disk: 100, ip: "192.168.122.12", os: "Ubuntu 24.04 (hyperviseur)", dirty: false },
+    { name: "tp-etudiant-1", node: "node-02", status: "on", cpu: 1, ram: 2, disk: 10, ip: "192.168.150.21", os: "Debian 12", dirty: false },
+    { name: "tp-etudiant-2", node: "node-02", status: "off", cpu: 1, ram: 2, disk: 10, ip: "—", os: "Debian 12", dirty: false },
+  ],
+  pools: [
+    { node: "node-01", name: "default", type: "dossier", path: "/var/lib/libvirt/images", used: 96, size: 400 },
+    { node: "node-01", name: "vmgit", type: "dossier", path: "/var/lib/vmhub", used: 58, size: 400 },
+    { node: "node-02", name: "default", type: "dossier", path: "/var/lib/libvirt/images", used: 21, size: 90 },
+  ],
+  nets: [
+    { node: "node-01", name: "default", mode: "NAT", cidr: "192.168.122.0/24", active: true },
+    { node: "node-01", name: "labo-isole", mode: "isolé", cidr: "10.99.0.0/24", active: false },
+    { node: "node-02", name: "tp", mode: "NAT", cidr: "192.168.150.0/24", active: true },
+  ],
+  templates: [["Debian 12", "1,9 Go"], ["Alpine 3.20", "0,2 Go"], ["Ubuntu Server 24.04", "2,4 Go"]],
+  repo: {
+    "debian-lab": {
+      head: "main",
+      commits: [
+        { id: "e41b0a7c", msg: "Configuration cassée", author: "bob", date: "14:20", parents: ["9b7e04d2"], ci: "err" },
+        { id: "7c2e9d11", msg: "Configuration du site", author: "alice", date: "13:55", parents: ["a3f2c19e"], ci: "ok" },
+        { id: "9b7e04d2", msg: "Test d'une mise à jour risquée", author: "bob", date: "12:40", parents: ["a3f2c19e"], ci: "ok" },
+        { id: "a3f2c19e", msg: "Installation de nginx", author: "alice", date: "11:10", parents: ["5d81aa40"], ci: "ok" },
+        { id: "5d81aa40", msg: "Installation propre", author: "alice", date: "10:02", parents: [], ci: "ok" },
+      ],
+      branches: { main: "7c2e9d11", "test-maj": "e41b0a7c" },
+      tags: { v1: "5d81aa40", "demo-propre": "5d81aa40" },
+    },
+  },
+  tasks: [],
+};
+const perms = {
+  lecteur: [],
+  dev: ["start", "stop", "reboot", "commit", "checkout", "branch", "fork"],
+  admin: ["start", "stop", "reboot", "commit", "checkout", "branch", "fork", "create", "delete", "pool", "net", "force"],
+};
+const roleName = { lecteur: "Lecteur", dev: "Développeur", admin: "Admin" };
+
+// ------------------------------------------------------------------ outils
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const now = () => new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const av = (u, sm) => `<span class="avatar ${sm ? "sm" : ""} c-${esc(u)}">${esc(u[0].toUpperCase())}</span>`;
+function toast(msg, err) { const t = $("#toast"); $("#toast-msg").textContent = msg; t.className = "toast show" + (err ? " err" : ""); clearTimeout(t._t); t._t = setTimeout(() => t.className = "toast", 3400); }
+function log(node, target, action, result, ms) { state.tasks.unshift({ t: now(), user: state.user, node, target, action, result, ms }); renderTasks(); }
+function can(action, node, target, label) {
+  if (perms[state.role].includes(action)) return true;
+  log(node, target, label, "Refusé : rôle " + roleName[state.role].toLowerCase(), "—");
+  toast(`Action refusée : le rôle ${roleName[state.role]} ne permet pas « ${label} ».`, true);
+  return false;
+}
+const vm = (name) => state.vms.find((v) => v.name === name);
+const progress = (p) => `<div class="Progress ${p > 70 ? "warn" : ""}"><span style="width:${p}%"></span></div>`;
+function select(sel) { state.sel = sel; state.selCommit = null; state.menu = false; render(); }
+function dialog(title, body, foot) { $("#dialog").innerHTML = `<div class="dh">${title}</div><div class="db">${body}</div><div class="df">${foot}</div>`; $("#overlay").classList.add("open"); }
+function closeDialog() { $("#overlay").classList.remove("open"); }
+$("#overlay").addEventListener("click", (e) => { if (e.target.id === "overlay") closeDialog(); });
+
+// ------------------------------------------------------------------ en-tête : fil d'Ariane + onglets
+function renderTop() {
+  const s = state.sel, c = [];
+  const link = (label, sel) => `<a href="#" data-sel='${JSON.stringify(sel)}'>${esc(label)}</a>`;
+  c.push(s.type === "datacenter" ? `<b>Datacenter</b>` : link("Datacenter", { type: "datacenter" }));
+  if (s.type === "node") c.push(`<b>${esc(s.name)}</b>`);
+  if (s.type === "vm") { const v = vm(s.name); c.push(link(v.node, { type: "node", name: v.node }), `<b>${esc(v.name)}</b>`); }
+  if (["storage", "network", "templates"].includes(s.type)) c.push(`<b>${{ storage: "Stockage", network: "Réseaux", templates: "Modèles de VM" }[s.type]}</b>`);
+  $("#crumbs").innerHTML = c.join('<span class="sep">/</span>');
+  let tabs = [];
+  if (s.type === "vm") {
+    const r = state.repo[s.name];
+    tabs = [["Résumé", "pulse"], ["Console", "terminal"], ["Versions", "commit", r ? r.commits.length : 1], ["Branches", "branch", r ? Object.keys(r.branches).length : 1], ["Matériel", "cpu"], ["Journal", "list"]];
+  } else if (s.type === "node") tabs = [["Résumé", "pulse"], ["Machines virtuelles", "vm", state.vms.filter((v) => v.node === s.name).length], ["Stockage", "db"], ["Réseaux", "net"]];
+  const key = s.type, cur = state.tab[key] || (tabs[0] || [])[0];
+  $("#unav").innerHTML = tabs.map(([t, icon, n]) => `<div class="tab ${t === cur ? "active" : ""}" data-tab="${key}|${t}"><span class="tab-in">${ic(icon)}${t}${n !== undefined ? ` <span class="Counter">${n}</span>` : ""}</span></div>`).join("");
+  $("#unav").style.display = tabs.length ? "flex" : "none";
+  return cur;
+}
+
+// ------------------------------------------------------------------ arborescence
+function renderTree() {
+  const s = state.sel;
+  const it = (cls, active, attrs, inner) => `<div class="tree-item ${cls} ${active ? "active" : ""}" ${attrs}>${inner}</div>`;
+  let h = '<div class="side-title">Infrastructure</div>';
+  h += it("", s.type === "datacenter", 'data-go="datacenter"', `${ic("dc")}Datacenter`);
+  for (const n of Object.keys(state.nodes)) {
+    h += it("l1", s.type === "node" && s.name === n, `data-go="node" data-name="${n}"`, `${ic("server")}${n}<span class="state on"></span>`);
+    for (const v of state.vms.filter((v) => v.node === n))
+      h += it("l2", s.type === "vm" && s.name === v.name, `data-go="vm" data-name="${esc(v.name)}"`, `${ic("vm")}${esc(v.name)}<span class="state ${v.status}"></span>`);
+  }
+  h += '<div class="side-title">Ressources</div>';
+  h += it("", s.type === "storage", 'data-go="storage"', `${ic("db")}Stockage`);
+  h += it("", s.type === "network", 'data-go="network"', `${ic("net")}Réseaux`);
+  h += it("", s.type === "templates", 'data-go="templates"', `${ic("tpl")}Modèles de VM`);
+  $("#tree").innerHTML = h;
+}
+
+// ------------------------------------------------------------------ vues
+function spark(seed, h = 80) {
+  let pts = [], v = 30 + seed.length;
+  for (let i = 0; i < 40; i++) { v = Math.max(5, Math.min(90, v + Math.sin(i * 1.7 + seed.length) * 9)); pts.push(`${i * 7},${h - v * h / 100}`); }
+  return `<svg viewBox="0 0 273 ${h}" width="100%" height="${h}" preserveAspectRatio="none"><polyline points="${pts.join(" ")}" fill="none" stroke="var(--success)" stroke-width="2"/></svg>`;
+}
+
+function viewDatacenter() {
+  const on = state.vms.filter((v) => v.status === "on").length;
+  let h = `<div class="page-head"><h1>Datacenter</h1></div><div class="sub">Vue d'ensemble de la plateforme</div>
+  <div class="toolbar"><button class="btn primary" data-act="create">${ic("plus")}Nouvelle VM</button><button class="btn" data-act="enroll">${ic("server")}Ajouter un nœud</button></div>
+  <div class="grid">
+    <div class="Box Box-body"><div class="muted">Nœuds</div><div class="stat">${Object.keys(state.nodes).length}</div><div class="muted">tous en ligne</div></div>
+    <div class="Box Box-body"><div class="muted">Machines virtuelles</div><div class="stat">${state.vms.length}</div><div class="muted">${on} en marche · ${state.vms.length - on} arrêtées</div></div>
+    <div class="Box Box-body"><div class="muted">Commits aujourd'hui</div><div class="stat">${state.repo["debian-lab"].commits.length}</div><div class="muted">sur 1 VM versionnée active</div></div>
+  </div>
+  <h2 style="margin:24px 0 8px">Nœuds</h2><div class="Box">`;
+  for (const [n, node] of Object.entries(state.nodes)) {
+    const rp = Math.round(node.ram[0] / node.ram[1] * 100);
+    h += `<div class="Box-row click" data-node="${n}">${ic("server")}<div style="flex:1;min-width:0"><a href="#"><b>${n}</b></a> <span class="Label success">en ligne</span><div class="muted" style="font-size:12px">${node.label} · ${node.ip}</div></div>
+      <div style="width:160px"><div class="muted" style="font-size:12px">CPU ${node.cpu} %</div>${progress(node.cpu)}</div>
+      <div style="width:160px"><div class="muted" style="font-size:12px">RAM ${node.ram[0]} / ${node.ram[1]} Go</div>${progress(rp)}</div></div>`;
+  }
+  return h + "</div>";
+}
+
+function viewNode(n, cur) {
+  const node = state.nodes[n];
+  let h = `<div class="page-head"><h1>${n}</h1><span class="State on">${ic("check")}En ligne</span></div><div class="sub">${node.label} · Agent ${node.ip} (WireGuard + mTLS)</div>
+  <div class="toolbar"><button class="btn primary" data-act="create" data-node="${n}">${ic("plus")}Nouvelle VM</button><button class="btn" data-act="noop">${ic("reboot")}Redémarrer l'Agent</button></div>`;
+  if (cur === "Résumé") {
+    const rp = Math.round(node.ram[0] / node.ram[1] * 100), dp = Math.round(node.disk[0] / node.disk[1] * 100);
+    h += `<div class="grid"><div class="Box"><div class="Box-header"><h2 style="font-size:14px">Charge</h2></div><div class="Box-body">CPU (${node.cores} cœurs) · ${node.cpu} %${progress(node.cpu)}Mémoire · ${node.ram[0]} / ${node.ram[1]} Go${progress(rp)}Disque · ${node.disk[0]} / ${node.disk[1]} Go${progress(dp)}</div></div>
+    <div class="Box"><div class="Box-header"><h2 style="font-size:14px">CPU — 30 dernières minutes</h2></div><div class="Box-body">${spark(n)}</div></div>
+    <div class="Box"><div class="Box-header"><h2 style="font-size:14px">Informations</h2></div><div class="Box-body kv"><div>Hyperviseur</div><div>KVM / QEMU 8.2</div><div>libvirt</div><div>10.0</div><div>Agent</div><div>vmhub-agent 0.1.0</div><div>Dernier contact</div><div>il y a 2 s</div></div></div></div>`;
+  } else if (cur === "Machines virtuelles") h += vmTable(state.vms.filter((v) => v.node === n));
+  else if (cur === "Stockage") h += poolTable(state.pools.filter((p) => p.node === n));
+  else h += netTable(state.nets.filter((x) => x.node === n));
+  return h;
+}
+
+function vmTable(list) {
+  return `<div class="Box"><div class="Box-header"><b>${list.length} machines virtuelles</b></div>${list.map((v) =>
+    `<div class="Box-row click" data-vm="${esc(v.name)}">${ic("vm")}<div style="flex:1;min-width:0"><a href="#"><b>${esc(v.name)}</b></a> <span class="Label ${v.status === "on" ? "success" : ""}">${v.status === "on" ? "en marche" : "arrêtée"}</span>
+      <div class="muted" style="font-size:12px">${v.os} · ${v.cpu} vCPU · ${v.ram} Go · ${v.node}</div></div><span class="ref">${ic("branch")}${(state.repo[v.name] || { head: "main" }).head}</span></div>`).join("")}</div>`;
+}
+function poolTable(list) {
+  return `<div class="toolbar"><button class="btn" data-act="pool">${ic("plus")}Nouveau pool</button></div><table class="tbl"><thead><tr><th>Nœud</th><th>Pool</th><th>Type</th><th>Chemin</th><th style="width:28%">Occupation</th></tr></thead><tbody>${list.map((p) => {
+    const pc = Math.round(p.used / p.size * 100);
+    return `<tr><td>${p.node}</td><td><b>${p.name}</b></td><td>${p.type}</td><td class="mono">${p.path}</td><td>${p.used} / ${p.size} Go${progress(pc)}</td></tr>`;
+  }).join("")}</tbody></table>`;
+}
+function netTable(list) {
+  return `<div class="toolbar"><button class="btn" data-act="net">${ic("plus")}Nouveau réseau</button></div><table class="tbl"><thead><tr><th>Nœud</th><th>Réseau</th><th>Mode</th><th>Plage</th><th>État</th><th></th></tr></thead><tbody>${list.map((x) =>
+    `<tr><td>${x.node}</td><td><b>${x.name}</b></td><td>${x.mode}</td><td class="mono">${x.cidr}</td><td><span class="Label ${x.active ? "success" : ""}">${x.active ? "actif" : "arrêté"}</span></td><td style="text-align:right"><button class="btn sm" data-act="nettoggle" data-net="${x.node}|${x.name}">${x.active ? "Arrêter" : "Démarrer"}</button></td></tr>`).join("")}</tbody></table>`;
+}
+
+function viewVM(name, cur) {
+  const v = vm(name), r = state.repo[name], head = r ? r.head : "main";
+  let h = `<div class="page-head"><h1>${esc(name)}</h1><span class="State ${v.status}">${ic(v.status === "on" ? "play" : "stop")}${v.status === "on" ? "En marche" : "Arrêtée"}</span>
+    <span class="ref">${ic("branch")}${head}</span>${v.dirty ? '<span class="Label attention">changements non commités</span>' : ""}</div>
+  <div class="sub">${v.node} · ${v.os} · ${v.ip}</div>
+  <div class="toolbar">
+    <div class="btn-group"><button class="btn" data-act="start" ${v.status === "on" ? "disabled" : ""}>${ic("play")}Démarrer</button><button class="btn" data-act="stop" ${v.status === "off" ? "disabled" : ""}>${ic("stop")}Arrêter</button><button class="btn" data-act="reboot" ${v.status === "off" ? "disabled" : ""}>${ic("reboot")}Redémarrer</button></div>
+    <button class="btn" data-act="fork">${ic("fork")}Fork</button><button class="btn" data-act="push">${ic("upload")}Push</button>
+    <button class="btn primary" data-act="commit">${ic("commit")}Commit</button>
+    <div class="spacer"></div><button class="btn danger" data-act="delete">${ic("trash")}Supprimer</button>
+  </div>`;
+  if (cur === "Résumé") {
+    h += `<div class="grid"><div class="Box"><div class="Box-header"><h2 style="font-size:14px">À propos</h2></div><div class="Box-body kv"><div>État</div><div>${v.status === "on" ? "en marche depuis 2 h 14" : "arrêtée"}</div><div>Nœud</div><div>${v.node}</div><div>Adresse IP</div><div>${v.ip}</div><div>Branche</div><div>${head}</div><div>Dernier commit</div><div class="sha">${r ? r.branches[head] : "5d81aa40"}</div></div></div>
+    <div class="Box"><div class="Box-header"><h2 style="font-size:14px">CPU</h2></div><div class="Box-body">${v.status === "on" ? spark(name) : '<span class="muted">VM arrêtée</span>'}</div></div>
+    <div class="Box"><div class="Box-header"><h2 style="font-size:14px">Ressources</h2></div><div class="Box-body">${v.cpu} vCPU<br>Mémoire · ${v.ram} Go${progress(v.status === "on" ? 46 : 0)}Disque · ${v.disk} Go${progress(31)}</div></div></div>`;
+  } else if (cur === "Console") {
+    h += v.status === "on"
+      ? `<div class="console">Debian GNU/Linux 12 ${esc(name)} tty1\n\n${esc(name)} login: root\nPassword:\nLast login: Mon Nov 30 13:58:02 2026\n\nroot@${esc(name)}:~# systemctl is-active nginx\nactive\nroot@${esc(name)}:~# <span class="cursor"></span></div><p class="muted" style="font-size:12px">Console noVNC relayée par le Server puis l'Agent, à travers WireGuard. Le VNC de la VM n'est jamais exposé.</p>`
+      : `<div class="Box Box-body muted">La VM est arrêtée. Démarrez-la pour ouvrir la console.</div>`;
+  } else if (cur === "Versions") h += viewVersions(name);
+  else if (cur === "Branches") h += viewBranches(name);
+  else if (cur === "Matériel") {
+    h += `<table class="tbl"><tbody><tr><th style="width:200px;font-size:14px">Processeur</th><td>${v.cpu} vCPU (host-passthrough)</td></tr><tr><th style="font-size:14px">Mémoire</th><td>${v.ram} Go</td></tr>
+      <tr><th style="font-size:14px">Disque</th><td><span class="mono">.vmgit/worktree/${head}.qcow2</span> · chaîne de ${r ? 4 : 1} couche(s) · ${v.disk} Go</td></tr>
+      <tr><th style="font-size:14px">Réseau</th><td>virtio · réseau « default » (NAT)</td></tr><tr><th style="font-size:14px">Console</th><td>VNC sur 127.0.0.1 uniquement</td></tr><tr><th style="font-size:14px">Agent invité</th><td>qemu-guest-agent actif</td></tr></tbody></table>`;
+  } else {
+    const rows = state.tasks.filter((x) => x.target === name);
+    h += rows.length ? `<div class="Box">${rows.map(taskRow).join("")}</div>` : '<div class="Box Box-body muted">Aucune action sur cette VM depuis l\'ouverture de la maquette.</div>';
+  }
+  return h;
+}
+
+// ------------------------------------------------------------------ Versions (style page des commits)
+function layout(repo) {
+  const branchOf = {}, lanes = {};
+  for (const [b, id] of Object.entries(repo.branches)) { let cur = id; while (cur && !branchOf[cur]) { branchOf[cur] = b; const c = repo.commits.find((x) => x.id === cur); cur = c && c.parents[0]; } }
+  ["main", ...Object.keys(repo.branches).filter((b) => b !== "main")].forEach((b, i) => lanes[b] = i);
+  return repo.commits.map((c, i) => ({ ...c, row: i, lane: lanes[branchOf[c.id]] ?? 0 }));
+}
+function refsOf(repo, id) {
+  let s = "";
+  for (const [b, bid] of Object.entries(repo.branches)) if (bid === id) s += `<span class="ref ${b === repo.head ? "head" : ""}">${b === repo.head ? "HEAD → " : ""}${b}</span>`;
+  for (const [t, tid] of Object.entries(repo.tags)) if (tid === id) s += `<span class="ref tag">${ic("tag")}${t}</span>`;
+  return s;
+}
+function viewVersions(name) {
+  const repo = state.repo[name];
+  if (!repo) return `<div class="Box Box-body muted">Un seul commit pour l'instant (« Installation propre »). Faites un commit pour commencer l'historique.</div>`;
+  const rows = layout(repo), RH = 62, W = 64, colors = ["var(--accent)", "var(--brand-2)", "var(--attention)"];
+  let svg = "";
+  for (const c of rows) for (const p of c.parents) {
+    const pr = rows.find((x) => x.id === p); if (!pr) continue;
+    const x1 = 24 + c.lane * 18, y1 = c.row * RH + RH / 2, x2 = 24 + pr.lane * 18, y2 = pr.row * RH + RH / 2, col = colors[Math.max(c.lane, pr.lane) % 3];
+    svg += x1 === x2 ? `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="2"/>` : `<path d="M${x1},${y1} C${x1},${y1 + RH * .8} ${x2},${y2 - RH * .8} ${x2},${y2}" fill="none" stroke="${col}" stroke-width="2"/>`;
+  }
+  for (const c of rows) svg += `<circle cx="${24 + c.lane * 18}" cy="${c.row * RH + RH / 2}" r="5" fill="var(--bg)" stroke="${colors[c.lane % 3]}" stroke-width="2"/>`;
+
+  const branchMenu = `<div class="select-menu"><button class="btn" data-act="menu">${ic("branch")}<b>${repo.head}</b>${ic("chev")}</button>
+    <div class="menu ${state.menu ? "open" : ""}"><div class="mh">Changer de branche</div>${Object.keys(repo.branches).map((b) => `<div class="mi" data-act="checkout" data-rev="${b}"><span class="chk">${b === repo.head ? ic("check") : ""}</span>${b}</div>`).join("")}
+    <div class="mh">Tags</div>${Object.keys(repo.tags).map((t) => `<div class="mi" data-act="checkout" data-rev="${t}"><span class="chk"></span>${ic("tag")}${t}</div>`).join("")}</div></div>`;
+  const warn = vm(name).dirty ? `<div class="flash warn">${ic("warn")}<div><b>Changements non commités.</b> La VM a été modifiée depuis le dernier commit. Un checkout sera refusé tant qu'ils ne sont pas commités, ou forcés par un admin.</div></div>` : "";
+
+  let list = `<div class="day">${ic("commit")}Commits du 30 novembre 2026</div><div class="Box commits"><svg width="${W}" height="${rows.length * RH}" style="position:absolute;left:0;top:0;pointer-events:none">${svg}</svg>`;
+  for (const c of rows) {
+    list += `<div class="Box-row click commit-row ${state.selCommit === c.id ? "sel" : ""}" data-commit="${c.id}"><div class="g"></div>
+      <div class="meta"><div class="msg">${refsOf(repo, c.id)}${esc(c.msg)}</div><div class="by">${av(c.author, true)}<b>${c.author}</b> a commité à ${c.date}</div></div>
+      <div class="thumb" title="Capture d'écran au moment du commit">${[7, 13, 19, 25].map((y, k) => `<i style="top:${y}px;right:${10 + k * 7}px"></i>`).join("")}</div>
+      <span class="${c.ci === "ok" ? "ci-ok" : "ci-err"}" title="CI ${c.ci === "ok" ? "réussie" : "en échec"}">${ic(c.ci === "ok" ? "check" : "x")}</span>
+      <span class="btn sm sha">${c.id.slice(0, 7)}</span></div>`;
+  }
+  list += "</div>";
+
+  let side = "";
+  if (state.selCommit) {
+    const c = rows.find((x) => x.id === state.selCommit);
+    side = `<div class="Box"><div class="Box-header" style="flex-wrap:wrap"><b style="flex:1">${esc(c.msg)}</b><span class="sha muted">${c.id}</span></div>
+      <div class="Box-body"><div class="by" style="display:flex;gap:6px;align-items:center;font-size:12px" class="muted">${av(c.author, true)}<b>${c.author}</b><span class="muted">a commité à ${c.date} · parent <span class="sha">${(c.parents[0] || "aucun").slice(0, 7)}</span></span></div>
+      <div class="toolbar" style="margin-bottom:0"><button class="btn sm" data-act="checkout" data-rev="${c.id}">Checkout de ce commit</button><button class="btn sm" data-act="tag" data-rev="${c.id}">${ic("tag")}Poser un tag</button></div>
+      ${layersFor(repo, c.id)}${diffFor(c.id)}</div></div>`;
+  } else {
+    side = `<div class="Box Box-body"><h2 style="font-size:14px;margin-bottom:8px">Sélectionnez un commit</h2><p class="muted" style="margin:0">Cliquez sur un commit pour voir les fichiers modifiés <b>dans la VM</b> par rapport à son parent, calculés par libguestfs sans démarrer la VM.</p>
+      <div class="toolbar" style="margin-bottom:0"><button class="btn sm" data-act="compare">${ic("diff")}Comparer main…test-maj</button></div><p class="muted" style="font-size:12px;margin:8px 0 0">Dernier checkout : <span class="chip" id="lastco">—</span></p></div>`;
+  }
+  return `${warn}<div class="toolbar">${branchMenu}<span class="muted">${ic("branch")} ${Object.keys(repo.branches).length} branches · ${ic("tag")} ${Object.keys(repo.tags).length} tags</span><div class="spacer"></div><button class="btn" data-act="branch">${ic("plus")}Nouvelle branche</button></div>
+    <div class="versions"><div>${list}</div><div>${side}</div></div>`;
+}
+function layersFor(repo, id) {
+  const chain = []; let cur = id;
+  while (cur) { const c = repo.commits.find((x) => x.id === cur); if (!c) break; chain.push(c); cur = c.parents[0]; }
+  const sizes = { "5d81aa40": "1,9 Go", a3f2c19e: "214 Mo", "9b7e04d2": "1,1 Go", "7c2e9d11": "38 Mo", e41b0a7c: "12 Mo" };
+  return `<div class="layers"><div class="muted" style="font-size:12px">Chaîne de disques qcow2 de ce commit · ${chain.length} couche(s)</div>` +
+    chain.map((c, i) => `<div class="layer ${i === 0 ? "top" : ""}" style="margin-left:${i * 10}px"><span class="sha">${c.id.slice(0, 7)}</span>${esc(c.msg)}<span class="sz">${sizes[c.id] || "8 Mo"}</span></div>`).join("") + "</div>";
+}
+function viewBranches(name) {
+  const repo = state.repo[name];
+  if (!repo) return `<div class="Box Box-body muted">Une seule branche : main.</div>`;
+  return `<div class="toolbar"><div class="spacer"></div><button class="btn primary" data-act="branch">${ic("plus")}Nouvelle branche</button></div><div class="Box"><div class="Box-header"><b>Branches</b></div>${Object.entries(repo.branches).map(([b, id]) => {
+    const c = repo.commits.find((x) => x.id === id);
+    return `<div class="Box-row">${ic("branch")}<div style="flex:1"><span class="ref ${b === repo.head ? "head" : ""}">${b}</span>${b === repo.head ? '<span class="Label">courante</span>' : ""}<div class="muted" style="font-size:12px;margin-top:2px">Dernier commit « ${esc(c.msg)} » par ${c.author} à ${c.date}</div></div>
+      <span class="${c.ci === "ok" ? "ci-ok" : "ci-err"}">${ic(c.ci === "ok" ? "check" : "x")}</span><button class="btn sm" data-act="checkout" data-rev="${b}" ${b === repo.head ? "disabled" : ""}>Checkout</button></div>`;
+  }).join("")}</div>`;
+}
+function diffFor(id) {
+  const D = {
+    e41b0a7c: [["/etc/nginx/sites-enabled/default", 1, 1, [["ctx", 12, "server {"], ["del", 13, "    listen 80;"], ["add", 13, "    listen 8O;   # faute de frappe"]]], ["/var/www/html/index.html", 0, 24, "Fichier supprimé"]],
+    "7c2e9d11": [["/etc/nginx/sites-enabled/default", 1, 1, [["ctx", 15, "    index index.html;"], ["del", 16, "    root /var/www/html;"], ["add", 16, "    root /var/www/site;"]]], ["/var/www/site/index.html", 18, 0, "Nouveau fichier"]],
+    "9b7e04d2": [["/etc/apt/sources.list", 1, 1, [["del", 1, "deb http://deb.debian.org/debian bookworm main"], ["add", 1, "deb http://deb.debian.org/debian trixie main"]]], ["/usr/lib/x86_64-linux-gnu/", 412, 389, "412 fichiers binaires modifiés"]],
+    a3f2c19e: [["/etc/passwd", 1, 0, [["ctx", 32, "systemd-network:x:998:998::/:/usr/sbin/nologin"], ["add", 33, "www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin"]]], ["/etc/nginx/nginx.conf", 84, 0, "Nouveau fichier"], ["/usr/sbin/nginx", 1, 0, "Nouveau fichier binaire"]],
+    "5d81aa40": [["(commit initial)", 18342, 0, "18 342 fichiers"]],
+  }[id] || [];
+  const add = D.reduce((a, f) => a + f[1], 0), del = D.reduce((a, f) => a + f[2], 0);
+  return `<p class="muted" style="font-size:12px;margin:16px 0 0">${D.length} fichier(s) modifié(s) · <span class="ci-ok">+${add}</span> <span class="ci-err">−${del}</span></p>` + D.map(([f, a, d, lines]) => {
+    const tot = a + d || 1, green = Math.round(a / tot * 5);
+    const stat = `<span class="diffstat">${[0, 1, 2, 3, 4].map((k) => `<i style="background:${k < green ? "var(--success)" : "var(--danger)"}"></i>`).join("")}</span>`;
+    const body = Array.isArray(lines) ? lines.map(([k, n, t]) => `<div class="dl ${k}"><span class="num">${n}</span><span class="c">${k === "add" ? "+" : k === "del" ? "-" : " "} ${esc(t)}</span></div>`).join("") : `<div class="file-empty">${lines}</div>`;
+    return `<div class="file"><div class="file-h">${esc(f)}<span class="n"><span class="p">+${a}</span> <span class="m">−${d}</span>${stat}</span></div>${body}</div>`;
+  }).join("");
+}
+
+// ------------------------------------------------------------------ actions
+function act(a, el) {
+  const s = state.sel, v = s.type === "vm" ? vm(s.name) : null, node = v ? v.node : s.name || "—", target = v ? v.name : node;
+  const label = { start: "démarrer", stop: "arrêter", reboot: "redémarrer", commit: "commit", fork: "fork", delete: "supprimer la VM", create: "créer une VM", pool: "créer un pool", net: "créer un réseau", nettoggle: "démarrer / arrêter un réseau", branch: "créer une branche", checkout: "checkout", push: "push", tag: "poser un tag", enroll: "ajouter un nœud" }[a] || a;
+  const permKey = { push: "fork", tag: "branch", nettoggle: "net", enroll: "create" }[a] || a;
+  if (a === "menu") { state.menu = !state.menu; render(); return; }
+  state.menu = false;
+  if (a === "noop") return toast("Fonction prévue dans la vraie version.");
+  if (a === "compare") { state.selCommit = "e41b0a7c"; render(); return; }
+  if (!can(permKey, node, target, label)) return render();
+  if (a === "start" || a === "stop" || a === "reboot") {
+    v.status = a === "stop" ? "off" : "on"; log(node, target, label, "OK", a === "reboot" ? "8,2 s" : "3,1 s"); toast(`${v.name} : ${label} — OK`); render();
+  } else if (a === "commit") {
+    dialog(`Commit de ${esc(v.name)}`, `<div class="field"><label>Message</label><input class="input" id="m-msg" value="Mise à jour de la configuration"></div><div class="field"><label>Mode</label><select id="m-mode"><option>À chaud (VM allumée)</option><option>À froid</option><option>Avec la RAM</option></select></div>`,
+      `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Commiter</button>`);
+    $("#m-ok").onclick = () => {
+      const repo = state.repo[v.name], id = Math.random().toString(16).slice(2, 10);
+      if (repo) { repo.commits.unshift({ id, msg: $("#m-msg").value, author: state.user, date: now().slice(0, 5), parents: [repo.branches[repo.head]], ci: "ok" }); repo.branches[repo.head] = id; }
+      v.dirty = false; closeDialog(); log(node, target, `commit ${id.slice(0, 7)}`, "OK", "2,7 s"); toast(`Commit ${id.slice(0, 7)} créé sur ${repo ? repo.head : "main"}.`); state.tab.vm = "Versions"; render();
+    };
+  } else if (a === "checkout") {
+    const rev = el.dataset.rev;
+    if (v.dirty) {
+      log(node, target, `checkout ${rev}`, "Refusé : changements non commités", "—"); render();
+      dialog("Checkout refusé", `<div class="flash warn" style="margin:0">${ic("warn")}<div>La VM <b>${esc(v.name)}</b> a des changements non commités. Basculer sur <b>${esc(rev)}</b> les ferait perdre.</div></div><p class="muted" style="margin:12px 0 0">Comme avec Git : commitez d'abord, ou forcez (réservé aux admins).</p>`,
+        `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn" id="m-commit">Commiter d'abord</button><button class="btn danger" id="m-force">Forcer</button>`);
+      $("#m-commit").onclick = () => { closeDialog(); act("commit"); };
+      $("#m-force").onclick = () => { closeDialog(); if (can("force", node, target, "checkout --force")) { v.dirty = false; doCheckout(v, rev, node, true); } else render(); };
+      return;
+    }
+    doCheckout(v, rev, node, false);
+  } else if (a === "branch") {
+    const r = state.repo[v.name];
+    dialog("Nouvelle branche", `<div class="field"><label>Nom de la branche</label><input class="input" id="m-b" value="essai-${Math.floor(Math.random() * 90 + 10)}"></div><div class="field"><label>Depuis</label><select><option>${r.head} (${r.branches[r.head].slice(0, 7)})</option></select></div>`,
+      `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Créer la branche</button>`);
+    $("#m-ok").onclick = () => { const b = $("#m-b").value.trim(); if (!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(b) || r.branches[b]) { toast("Nom de branche invalide ou déjà utilisé.", true); return; } r.branches[b] = r.branches[r.head]; closeDialog(); log(node, target, `branche ${b}`, "OK", "0,1 s"); toast(`Branche ${b} créée.`); render(); };
+  } else if (a === "tag") {
+    const r = state.repo[v.name], t = "v" + (Object.keys(r.tags).length); r.tags[t] = el.dataset.rev; log(node, target, `tag ${t}`, "OK", "0,1 s"); toast(`Tag ${t} posé.`); render();
+  } else if (a === "fork") {
+    const n = v.name + "-fork-" + Math.floor(Math.random() * 90 + 10);
+    state.vms.push({ ...v, name: n, status: "off", dirty: false }); log(node, n, `fork de ${v.name}`, "OK", "0,9 s"); toast(`${n} créée — clone instantané, 0 octet copié.`); render();
+  } else if (a === "push") {
+    const dest = v.node === "node-01" ? "node-02" : "node-01";
+    log(node, target, `push ${(state.repo[v.name] || { head: "main" }).head} → ${dest}`, "OK", "14,6 s"); toast(`Branche envoyée vers ${dest} : 2 couches transférées (1,3 Go).`);
+  } else if (a === "delete") {
+    dialog(`Supprimer ${esc(v.name)}`, `<p style="margin-top:0">La VM, ses disques et son dépôt .vmgit/ seront supprimés. <b>Cette action est irréversible.</b></p><div class="field"><label>Tapez <span class="mono">${esc(v.name)}</span> pour confirmer</label><input class="input" id="m-c"></div>`,
+      `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn danger" id="m-ok">Supprimer la VM</button>`);
+    $("#m-ok").onclick = () => { if ($("#m-c").value !== v.name) { toast("Le nom ne correspond pas.", true); return; } state.vms = state.vms.filter((x) => x !== v); closeDialog(); log(node, target, "suppression", "OK", "1,8 s"); select({ type: "node", name: node }); };
+  } else if (a === "create") {
+    const def = el.dataset.node || "node-01";
+    dialog("Nouvelle machine virtuelle", `<div class="field"><label>Nom</label><input class="input" id="m-n" value="tp-etudiant-${state.vms.length + 1}"></div><div class="field"><label>Nœud</label><select id="m-node">${Object.keys(state.nodes).map((n) => `<option ${n === def ? "selected" : ""}>${n}</option>`).join("")}</select></div>
+      <div class="field"><label>Modèle</label><select id="m-t">${state.templates.map(([t]) => `<option>${t}</option>`).join("")}</select></div><div class="field"><label>Ressources</label><select id="m-r"><option value="1|1">1 vCPU · 1 Go</option><option value="2|2" selected>2 vCPU · 2 Go</option><option value="2|4">2 vCPU · 4 Go</option></select></div>
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked> Versionner la VM (<span class="mono">vmgit init</span> automatique)</label>`,
+      `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Créer la VM</button>`);
+    $("#m-ok").onclick = () => { const [c, r] = $("#m-r").value.split("|"), n = $("#m-n").value.trim(); if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(n) || vm(n)) { toast("Nom invalide ou déjà utilisé.", true); return; }
+      state.vms.push({ name: n, node: $("#m-node").value, status: "off", cpu: +c, ram: +r, disk: 10, ip: "—", os: $("#m-t").value, dirty: false }); closeDialog(); log($("#m-node").value, n, "création depuis " + $("#m-t").value, "OK", "6,4 s"); select({ type: "vm", name: n }); };
+  } else if (a === "nettoggle") {
+    const [nn, name] = el.dataset.net.split("|"), x = state.nets.find((y) => y.node === nn && y.name === name); x.active = !x.active; log(nn, name, x.active ? "démarrage du réseau" : "arrêt du réseau", "OK", "0,4 s"); render();
+  } else { log(node, target, label, "OK", "0,5 s"); toast(`${label} : OK (simulé).`); }
+}
+function doCheckout(v, rev, node, forced) {
+  const r = state.repo[v.name];
+  toast(`Checkout de ${rev} en cours…`);
+  setTimeout(() => {
+    if (r.branches[rev]) r.head = rev;
+    const sec = (1.2 + Math.random() * .6).toFixed(1).replace(".", ",");
+    log(node, v.name, `checkout ${rev}${forced ? " --force" : ""}`, "OK", sec + " s"); toast(`${v.name} est maintenant sur ${rev} (${sec} s).`); render();
+    const lc = $("#lastco"); if (lc) lc.textContent = `${rev} en ${sec} s`;
+  }, 700);
+}
+
+// ------------------------------------------------------------------ journal
+function taskRow(x) {
+  const ok = x.result === "OK";
+  return `<div class="Box-row"><span class="when">${x.t}</span>${av(x.user, true)}<div class="what"><b>${x.user}</b> · ${esc(x.action)} <span class="muted">sur ${esc(x.target)} (${x.node})</span></div>
+    <span class="Label ${ok ? "success" : "danger"}">${ic(ok ? "check" : "x")}${esc(x.result)}</span><span class="dur">${x.ms}</span></div>`;
+}
+function renderTasks() { $("#tasks").innerHTML = state.tasks.slice(0, 8).map(taskRow).join("") || '<div class="Box-row muted">Aucune action.</div>'; }
+
+function viewStorage() { return `<div class="page-head"><h1>Stockage</h1></div><div class="sub">Pools de stockage libvirt de tous les nœuds</div>${poolTable(state.pools)}`; }
+function viewNetwork() { return `<div class="page-head"><h1>Réseaux</h1></div><div class="sub">Réseaux virtuels libvirt de tous les nœuds</div>${netTable(state.nets)}`; }
+function viewTemplates() {
+  return `<div class="page-head"><h1>Modèles de VM</h1></div><div class="sub">Une VM se crée en quelques secondes depuis un modèle (clone qcow2 + cloud-init)</div>
+  <div class="Box">${state.templates.map(([t, sz]) => `<div class="Box-row">${ic("tpl")}<div style="flex:1"><b>${t}</b><div class="muted" style="font-size:12px">${sz} · disponible sur node-01 et node-02</div></div><button class="btn sm" data-act="create">Utiliser ce modèle</button></div>`).join("")}</div>`;
+}
+
+// ------------------------------------------------------------------ rendu
+function render() {
+  const cur = renderTop();
+  renderTree();
+  const s = state.sel;
+  $("#main").innerHTML = s.type === "datacenter" ? viewDatacenter() : s.type === "node" ? viewNode(s.name, cur) : s.type === "vm" ? viewVM(s.name, cur)
+    : s.type === "storage" ? viewStorage() : s.type === "network" ? viewNetwork() : viewTemplates();
+  document.querySelectorAll("[data-tab]").forEach((el) => el.onclick = () => { const [k, t] = el.dataset.tab.split("|"); state.tab[k] = t; state.selCommit = null; render(); });
+  document.querySelectorAll("[data-go]").forEach((el) => el.onclick = () => select({ type: el.dataset.go, name: el.dataset.name }));
+  document.querySelectorAll("[data-sel]").forEach((el) => el.onclick = (e) => { e.preventDefault(); select(JSON.parse(el.dataset.sel)); });
+  document.querySelectorAll("[data-act]").forEach((el) => el.onclick = (e) => { e.stopPropagation(); act(el.dataset.act, el); });
+  document.querySelectorAll("[data-vm]").forEach((el) => el.onclick = (e) => { e.preventDefault(); select({ type: "vm", name: el.dataset.vm }); });
+  document.querySelectorAll("[data-node]").forEach((el) => { if (!el.dataset.act) el.onclick = (e) => { e.preventDefault(); select({ type: "node", name: el.dataset.node }); }; });
+  document.querySelectorAll("[data-commit]").forEach((el) => el.onclick = () => { state.selCommit = el.dataset.commit; render(); });
+}
+
+$("#role").onchange = (e) => { state.role = e.target.value; toast("Rôle simulé : " + roleName[state.role]); };
+$("#login-btn").onclick = () => {
+  state.user = ($("#login-user").value.trim() || "alice").slice(0, 20); state.role = $("#login-role").value;
+  $("#role").value = state.role; $("#avatar").textContent = state.user[0].toUpperCase(); $("#avatar").title = state.user;
+  $("#login").style.display = "none";
+  state.tasks = [
+    { t: "13:58:41", user: "bob", node: "node-01", target: "debian-lab", action: "checkout main", result: "Refusé : changements non commités", ms: "—" },
+    { t: "13:55:02", user: "alice", node: "node-01", target: "debian-lab", action: "commit 7c2e9d1", result: "OK", ms: "2,4 s" },
+    { t: "13:21:17", user: "carol", node: "node-02", target: "tp-etudiant-2", action: "supprimer la VM", result: "Refusé : rôle lecteur", ms: "—" },
+    { t: "12:02:55", user: "admin", node: "node-01", target: "node-02", action: "enrôlement du nœud node-02", result: "OK", ms: "4,8 s" },
+  ];
+  log("—", "VMHub", "connexion", "OK", "—");
+  state.sel = { type: "vm", name: "debian-lab" }; state.tab.vm = "Versions"; render();
+};
+render();
+</script>
+</body>
+</html>

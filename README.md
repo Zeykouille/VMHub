@@ -15,6 +15,7 @@
 [Roadmap](docs/ROADMAP.md) ·
 [Infrastructure](docs/INFRASTRUCTURE.md) ·
 [Journal IA](docs/journal-ia.md) ·
+[Maquette de l'interface](docs/maquette/README.md) ·
 [Tableau de suivi](https://github.com/users/Zeykouille/projects/1)
 
 ---
