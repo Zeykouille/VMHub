@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Connexion{% endblock %}
+{% block content %}
+<h1>Se connecter à <span class="wordmark">VM<span>Hub</span></span></h1>
+<form class="card" method="post" action="/login" autocomplete="on">
+  {% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+  <div class="field"><label for="username">Utilisateur</label><input id="username" name="username" value="{{ username or '' }}" autocomplete="username" autocapitalize="none" required autofocus></div>
+  <div class="field"><label for="password">Mot de passe</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+  <button class="btn" type="submit">Se connecter</button>
+</form>
+<div class="note">Double authentification obligatoire.<br>Pas encore de compte ? Demandez un lien d'activation à un administrateur.</div>
+{% endblock %}
