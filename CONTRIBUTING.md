@@ -8,7 +8,7 @@ Ce document fixe les règles de travail du groupe. **Tout le monde les suit, san
 
 | Outil | Rôle |
 |---|---|
-| **Tableau GitHub Projects « VMHub »** | Vue d'ensemble : qui fait quoi, ce qui bloque |
+| **[Tableau GitHub Projects « VMHub »](https://github.com/users/Zeykouille/projects/1)** | Vue d'ensemble : qui fait quoi, ce qui bloque |
 | **Issues** | Une issue = une tâche. Aucun travail sans issue. |
 | **Jalons (milestones)** | `M0 — Mise en place`, `V1 — Socle`, `V2 — Plateforme`, `V3 — Bonus`, `Rendu final` |
 | **[docs/ROADMAP.md](docs/ROADMAP.md)** | Planning semaine par semaine |
@@ -17,8 +17,8 @@ Ce document fixe les règles de travail du groupe. **Tout le monde les suit, san
 ### Colonnes du tableau
 
 ```
-📋 À faire  →  🏗️ En cours  →  👀 En relecture  →  ✅ Terminé
-                                    🚫 Bloqué (à signaler tout de suite)
+À faire  →  En cours  →  En relecture  →  Terminé
+Bloqué (à signaler tout de suite)
 ```
 
 - On **s'assigne** une issue avant de commencer, puis on la passe dans « En cours ».
