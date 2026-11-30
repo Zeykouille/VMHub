@@ -1,0 +1,133 @@
+import json
+import os
+import stat
+import subprocess
+import sys
+
+import pytest
+
+from vmhub.repository import Repository
+
+
+def vmgit(*args, cwd=None, env=None):
+    """Lance la vraie commande, dans un processus séparé, pour tester les codes de sortie."""
+    full_env = {**os.environ, "VMHUB_AUTHOR": "alice", "COLUMNS": "120", **(env or {})}
+    return subprocess.run(
+        [sys.executable, "-m", "vmhub.cli", *args],
+        cwd=cwd,
+        env=full_env,
+        capture_output=True,
+        text=True,
+    )
+
+
+@pytest.fixture
+def repo_with_history(tmp_path):
+    repo = Repository.init(tmp_path, "debian-lab")
+    repo.create_commit("Installation propre", author="alice", timestamp="2026-12-01T10:00:00Z")
+    repo.create_branch("test-nginx")
+    repo.create_commit("Mise à jour", author="bob", timestamp="2026-12-01T11:00:00Z")
+    return repo
+
+
+def test_aide_liste_les_sous_commandes():
+    result = vmgit("--help")
+    assert result.returncode == 0
+    for command in ("init", "commit", "branch", "checkout", "log", "diff", "tag", "push", "fork", "bisect"):
+        assert command in result.stdout
+
+
+def test_version():
+    result = vmgit("--version")
+    assert result.returncode == 0
+    assert result.stdout.startswith("vmgit ")
+
+
+def test_init_puis_branch(tmp_path):
+    result = vmgit("init", "debian-lab", cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / ".vmgit" / "HEAD").is_file()
+
+    result = vmgit("branch", cwd=tmp_path)
+    assert result.returncode == 0
+    assert "* main (aucun commit)" in result.stdout
+
+
+def test_init_deux_fois_erreur_claire(tmp_path):
+    vmgit("init", "debian-lab", cwd=tmp_path)
+    result = vmgit("init", "debian-lab", cwd=tmp_path)
+    assert result.returncode == 1
+    assert "existe déjà" in result.stderr
+    assert "Traceback" not in result.stderr
+
+
+def test_hors_depot_erreur_claire(tmp_path):
+    result = vmgit("log", cwd=tmp_path)
+    assert result.returncode == 1
+    assert "aucun dépôt vmgit" in result.stderr
+
+
+def test_option_C(repo_with_history, tmp_path_factory):
+    elsewhere = tmp_path_factory.mktemp("ailleurs")
+    result = vmgit("-C", str(repo_with_history.root), "branch", cwd=elsewhere)
+    assert result.returncode == 0
+    assert "test-nginx" in result.stdout
+
+
+def test_branch_creation_et_suppression(repo_with_history):
+    root = repo_with_history.root
+    assert vmgit("branch", "essai", cwd=root).returncode == 0
+    assert "essai" in vmgit("branch", cwd=root).stdout
+    assert vmgit("branch", "-d", "essai", cwd=root).returncode == 0
+    refused = vmgit("branch", "-d", "main", cwd=root)
+    assert refused.returncode == 1
+    assert "branche courante" in refused.stderr
+
+
+def test_log(repo_with_history):
+    result = vmgit("log", "--oneline", cwd=repo_with_history.root)
+    assert result.returncode == 0
+    lines = result.stdout.strip().splitlines()
+    assert "(HEAD -> main)" in lines[0]
+    assert "Mise à jour" in lines[0]
+    assert "test-nginx" in lines[1]
+
+    data = json.loads(vmgit("log", "--json", cwd=repo_with_history.root).stdout)
+    assert [c["message"] for c in data] == ["Mise à jour", "Installation propre"]
+
+
+def test_tag(repo_with_history):
+    root = repo_with_history.root
+    assert vmgit("tag", "demo-propre", cwd=root).returncode == 0
+    assert "demo-propre" in vmgit("tag", cwd=root).stdout
+    assert "tag: demo-propre" in vmgit("log", "--oneline", cwd=root).stdout
+
+
+@pytest.mark.parametrize(
+    "args, issue",
+    [
+        (["commit", "-m", "x"], "#9"),
+        (["checkout", "main"], "#12"),
+        (["diff", "main"], "#15"),
+        (["ci"], "#28"),
+    ],
+)
+def test_commandes_pas_encore_implementees(repo_with_history, args, issue):
+    result = vmgit(*args, cwd=repo_with_history.root)
+    assert result.returncode == 3
+    assert issue in result.stderr
+
+
+def test_sous_commande_externe(tmp_path):
+    script = tmp_path / "vmgit-bonjour"
+    script.write_text('#!/bin/sh\necho "bonjour $*"\n')
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    env = {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"}
+    result = vmgit("bonjour", "le", "monde", env=env)
+    assert result.returncode == 0
+    assert result.stdout.strip() == "bonjour le monde"
+
+
+def test_commande_inconnue(tmp_path):
+    result = vmgit("nexistepas", cwd=tmp_path)
+    assert result.returncode == 2

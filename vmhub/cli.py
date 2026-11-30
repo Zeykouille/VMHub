@@ -1,0 +1,309 @@
+"""Commande `vmgit` : la ligne de commande de VMHub, façon `git`.
+
+Les sous-commandes qui ne dépendent que du dépôt `.vmgit/` fonctionnent déjà
+(init, branch, tag, log). Celles qui pilotent une vraie VM sont déclarées et
+renvoient un message clair tant qu'elles ne sont pas implémentées.
+
+Sous-commandes externes : si `vmgit-<nom>` existe dans le PATH, `vmgit <nom>` le lance.
+"""
+
+from __future__ import annotations
+
+import getpass
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+from typing import Annotated
+
+import typer
+
+from . import __version__
+from .errors import VMHubError
+from .repository import Repository
+
+app = typer.Typer(
+    name="vmgit",
+    help="Gestion de versions des machines virtuelles KVM, façon Git.",
+    no_args_is_help=True,
+    add_completion=False,
+    rich_markup_mode="rich",
+    context_settings={"help_option_names": ["-h", "--help"]},
+)
+
+EXIT_ERROR = 1
+EXIT_NOT_IMPLEMENTED = 3
+
+_state: dict[str, Path | None] = {"directory": None}
+
+RevArg = Annotated[str, typer.Argument(help="Branche, tag ou identifiant de commit.")]
+
+
+# --------------------------------------------------------------------------- outils
+
+
+def _repo() -> Repository:
+    return Repository.discover(_state["directory"])
+
+
+def _author() -> str:
+    return os.environ.get("VMHUB_AUTHOR") or getpass.getuser()
+
+
+def _fail(message: str, code: int = EXIT_ERROR) -> None:
+    typer.echo(f"erreur : {message}", err=True)
+    raise typer.Exit(code)
+
+
+def _not_implemented(command: str, issue: int) -> None:
+    _fail(
+        f"« vmgit {command} » n'est pas encore implémenté (issue #{issue}).",
+        EXIT_NOT_IMPLEMENTED,
+    )
+
+
+def _version_callback(value: bool) -> None:
+    if value:
+        typer.echo(f"vmgit {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def _global(
+    directory: Annotated[
+        Path | None,
+        typer.Option("-C", help="Travailler comme si vmgit était lancé depuis ce dossier."),
+    ] = None,
+    version: Annotated[
+        bool,
+        typer.Option("--version", callback=_version_callback, is_eager=True, help="Affiche la version."),
+    ] = False,
+) -> None:
+    _state["directory"] = directory
+
+
+# --------------------------------------------------------------------------- commandes de base
+
+
+@app.command(rich_help_panel="Commandes de base")
+def init(
+    vm: Annotated[str, typer.Argument(help="Nom de la VM libvirt à versionner.")],
+    path: Annotated[Path, typer.Argument(help="Dossier du dépôt.")] = Path("."),
+    branch: Annotated[str, typer.Option("--branch", "-b", help="Nom de la branche initiale.")] = "main",
+) -> None:
+    """Met une VM sous contrôle de version."""
+    base = (_state["directory"] or Path(".")) / path
+    repo = Repository.init(base, vm, default_branch=branch)
+    typer.echo(f"Dépôt vmgit initialisé pour la VM « {repo.vm_name} » dans {repo.git_dir}")
+    typer.echo("Note : le rattachement du disque de la VM via libvirt arrive avec l'issue #8.")
+
+
+@app.command(rich_help_panel="Commandes de base")
+def commit(
+    message: Annotated[str, typer.Option("--message", "-m", help="Message du commit.")],
+    live: Annotated[bool, typer.Option("--live", help="Commit à chaud, VM allumée.")] = False,
+) -> None:
+    """Enregistre l'état de la VM."""
+    _not_implemented("commit --live" if live else "commit", 10 if live else 9)
+
+
+@app.command(rich_help_panel="Commandes de base")
+def branch(
+    name: Annotated[str | None, typer.Argument(help="Nom de la branche à créer.")] = None,
+    start: Annotated[str, typer.Argument(help="Point de départ de la branche.")] = "HEAD",
+    delete: Annotated[bool, typer.Option("--delete", "-d", help="Supprime la branche.")] = False,
+) -> None:
+    """Liste, crée ou supprime des branches."""
+    repo = _repo()
+    if name is None:
+        current = repo.current_branch()
+        branches = repo.branches()
+        if current and current not in branches:
+            typer.echo(f"* {current} (aucun commit)")
+        for bname, cid in branches.items():
+            mark = "*" if bname == current else " "
+            typer.echo(f"{mark} {bname:<24} {cid[:8]}")
+        return
+    if delete:
+        repo.delete_branch(name)
+        typer.echo(f"Branche « {name} » supprimée.")
+        return
+    cid = repo.create_branch(name, start)
+    typer.echo(f"Branche « {name} » créée sur {cid[:8]}.")
+
+
+@app.command(rich_help_panel="Commandes de base")
+def checkout(
+    rev: RevArg,
+    force: Annotated[
+        bool, typer.Option("--force", "-f", help="Ignore les changements non commités.")
+    ] = False,
+) -> None:
+    """Bascule la VM sur une branche ou un commit."""
+    _not_implemented("checkout", 12)
+
+
+@app.command(rich_help_panel="Commandes de base")
+def log(
+    rev: Annotated[str, typer.Argument(help="Point de départ de l'historique.")] = "HEAD",
+    oneline: Annotated[bool, typer.Option("--oneline", help="Une ligne par commit.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Sortie JSON (pour l'API).")] = False,
+    limit: Annotated[int | None, typer.Option("-n", help="Nombre maximum de commits.")] = None,
+) -> None:
+    """Affiche l'historique."""
+    repo = _repo()
+    commits = repo.log(rev, limit=limit)
+    if as_json:
+        typer.echo(json.dumps([{"id": c.id, **c.payload()} for c in commits], indent=2, ensure_ascii=False))
+        return
+    deco = repo.decorations()
+    head = repo.head_commit()
+    current = repo.current_branch()
+    for c in commits:
+        labels = []
+        for label in deco.get(c.id, []):
+            labels.append(f"HEAD -> {label}" if label == current and c.id == head else label)
+        if c.id == head and current is None:
+            labels.insert(0, "HEAD")
+        suffix = f" ({', '.join(labels)})" if labels else ""
+        if oneline:
+            typer.echo(f"{c.short_id}{suffix} {c.message.splitlines()[0]}")
+        else:
+            typer.echo(f"commit {c.id}{suffix}")
+            typer.echo(f"Auteur : {c.author}")
+            typer.echo(f"Date   : {c.timestamp}")
+            typer.echo("")
+            for line in c.message.splitlines():
+                typer.echo(f"    {line}")
+            typer.echo("")
+
+
+@app.command(rich_help_panel="Commandes de base")
+def diff(
+    rev_a: Annotated[str, typer.Argument(help="Premier commit.")],
+    rev_b: Annotated[str, typer.Argument(help="Second commit.")] = "HEAD",
+) -> None:
+    """Compare le contenu de deux commits."""
+    _not_implemented("diff", 15)
+
+
+@app.command(rich_help_panel="Commandes de base")
+def tag(
+    name: Annotated[str | None, typer.Argument(help="Nom du tag à créer.")] = None,
+    rev: Annotated[str, typer.Argument(help="Commit à marquer.")] = "HEAD",
+    delete: Annotated[bool, typer.Option("--delete", "-d", help="Supprime le tag.")] = False,
+) -> None:
+    """Pose un nom sur un commit."""
+    repo = _repo()
+    if name is None:
+        for tname, cid in repo.tags().items():
+            typer.echo(f"{tname:<24} {cid[:8]}")
+        return
+    if delete:
+        repo.delete_tag(name)
+        typer.echo(f"Tag « {name} » supprimé.")
+        return
+    cid = repo.create_tag(name, rev)
+    typer.echo(f"Tag « {name} » posé sur {cid[:8]}.")
+
+
+# --------------------------------------------------------------------------- collaboration
+
+
+@app.command(rich_help_panel="Collaboration")
+def remote() -> None:
+    """Gère les nœuds distants."""
+    _not_implemented("remote", 25)
+
+
+@app.command(rich_help_panel="Collaboration")
+def push(remote_name: Annotated[str, typer.Argument(help="Nœud distant.")], branch_name: RevArg) -> None:
+    """Envoie une branche vers un autre nœud."""
+    _not_implemented("push", 25)
+
+
+@app.command(rich_help_panel="Collaboration")
+def pull(remote_name: Annotated[str, typer.Argument(help="Nœud distant.")], branch_name: RevArg) -> None:
+    """Récupère une branche depuis un autre nœud."""
+    _not_implemented("pull", 25)
+
+
+@app.command(rich_help_panel="Collaboration")
+def clone(source: Annotated[str, typer.Argument(help="Nœud et VM source.")]) -> None:
+    """Copie une VM versionnée depuis un autre nœud."""
+    _not_implemented("clone", 26)
+
+
+@app.command(rich_help_panel="Collaboration")
+def fork(new_vm: Annotated[str, typer.Argument(help="Nom de la nouvelle VM.")]) -> None:
+    """Crée un clone instantané d'une VM."""
+    _not_implemented("fork", 26)
+
+
+# --------------------------------------------------------------------------- qualité et temps
+
+
+@app.command(rich_help_panel="Qualité et temps")
+def ci() -> None:
+    """Lance les tests de la VM."""
+    _not_implemented("ci", 28)
+
+
+@app.command(rich_help_panel="Qualité et temps")
+def bisect() -> None:
+    """Trouve le commit qui a cassé la CI."""
+    _not_implemented("bisect", 30)
+
+
+@app.command(rich_help_panel="Qualité et temps")
+def rewind() -> None:
+    """Revient à un instant passé."""
+    _not_implemented("rewind", 29)
+
+
+@app.command(rich_help_panel="Qualité et temps")
+def run(
+    rev: RevArg,
+    ephemeral: Annotated[bool, typer.Option("--ephemeral", help="VM détruite à l'arrêt.")] = False,
+) -> None:
+    """Lance une VM éphémère depuis un commit."""
+    _not_implemented("run", 35)
+
+
+# --------------------------------------------------------------------------- point d'entrée
+
+
+def _known_commands() -> set[str]:
+    return {(cmd.name or cmd.callback.__name__).replace("_", "-") for cmd in app.registered_commands}
+
+
+def _external_command(argv: list[str]) -> str | None:
+    """Renvoie le chemin de `vmgit-<nom>` si argv désigne une sous-commande externe."""
+    if not argv:
+        return None
+    # options globales qui prennent une valeur : on les saute pour trouver la commande
+    index = 0
+    while index < len(argv) and argv[index].startswith("-"):
+        index += 2 if argv[index] == "-C" else 1
+    if index >= len(argv) or argv[index] in _known_commands():
+        return None
+    return shutil.which(f"vmgit-{argv[index]}")
+
+
+def main(argv: list[str] | None = None) -> None:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    external = _external_command(argv)
+    if external:
+        index = next(i for i, a in enumerate(argv) if Path(external).name == f"vmgit-{a}")
+        os.execv(external, [external, *argv[index + 1 :]])
+    try:
+        # mode autonome : Typer gère l'aide, les erreurs de syntaxe et quitte lui-même
+        app(args=argv, prog_name="vmgit")
+    except VMHubError as exc:
+        typer.echo(f"erreur : {exc.message}", err=True)
+        sys.exit(EXIT_ERROR)
+
+
+if __name__ == "__main__":
+    main()

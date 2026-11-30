@@ -51,6 +51,23 @@ flowchart TB
     AG1 -. "push / pull" .- AG2
 ```
 
+## État actuel
+
+| Élément | État |
+|---|---|
+| Serveur Oracle : SSH par clé uniquement, root interdit, `MaxAuthTries 3` | Fait (30 nov.) |
+| Serveur Oracle : fail2ban sur SSH (5 essais en 10 min → banni 1 h) | Fait (30 nov.) |
+| Serveur Oracle : mises à jour de sécurité automatiques | Fait (déjà actif) |
+| Serveur Oracle : Caddy (HTTPS) | Installé. Il sert déjà d'autres sites : le site VMHub sera ajouté comme un bloc séparé, sans toucher aux autres. |
+| Serveur Oracle : hub WireGuard `wg0` (10.10.0.1, port 51820/udp), routage limité à wg0 ↔ wg0 | Fait (30 nov.), aucun pair encore déclaré |
+| Serveur Oracle : port 51820/udp ouvert dans `iptables` (règles sauvegardées) | Fait (30 nov.) |
+| Serveur Oracle : port 51820/udp ouvert dans la **Security List Oracle** | **À faire dans la console Oracle** |
+| Serveur Oracle : utilisateur système `vmhub` (`/opt/vmhub`, sans shell) | Fait (30 nov.) |
+| `node-01` (PC) | À faire (accès au PC nécessaire) |
+| `node-02` | À faire (après `node-01` et l'Agent) |
+
+Les clés privées WireGuard sont générées **sur chaque machine** et n'en sortent jamais. La clé publique du serveur s'obtient avec `sudo cat /etc/wireguard/server.pub` sur le serveur.
+
 ## Pourquoi cette organisation
 
 - **VMHub suit un modèle Server / Agents**, comme vCenter avec ESXi ou oVirt : un serveur central qui décide, et un Agent sur chaque hyperviseur qui exécute. Ajouter un hyperviseur revient à installer un Agent.
