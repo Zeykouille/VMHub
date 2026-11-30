@@ -9,6 +9,8 @@ Commandes d'administration :
     vmhub-server reset-user <nom>              nouveau lien d'activation (mot de passe + MFA à refaire)
     vmhub-server disable-user <nom>            désactive un compte et ferme ses sessions
     vmhub-server users                         liste les comptes
+    vmhub-server enroll-token <nœud>           jeton d'enrôlement d'un hyperviseur (Agent)
+    vmhub-server nodes / remove-node <nœud>    hyperviseurs enrôlés
     vmhub-server run                           lance le serveur web
 """
 
@@ -140,6 +142,46 @@ def run(
         server_header=False,
         access_log=False,
     )
+
+
+@app.command("enroll-token")
+def enroll_token(node: Annotated[str, typer.Argument(help="Nom du nœud à enrôler, par exemple node-01.")]) -> None:
+    """Crée un jeton d'enrôlement à usage unique (30 min) pour un hyperviseur."""
+    from . import security as sec
+    from .api import ENROLL_TTL, NODE_NAME
+
+    if not NODE_NAME.match(node):
+        typer.echo("erreur : nom de nœud invalide (minuscules, chiffres, tirets)", err=True)
+        raise typer.Exit(1)
+    settings, db = _context()
+    token = sec.new_token()
+    db.add_enrollment_token(node, sec.token_hash(token), ENROLL_TTL)
+    _audit(settings, "agent.jeton", node)
+    typer.echo(f"Jeton d'enrôlement pour « {node} » (usage unique, 30 minutes). Sur l'hyperviseur :")
+    typer.echo(f"  vmhub-agent enroll --server {settings.public_url} --token {token} \\")
+    typer.echo(f"    --name {node} --address <ip-wireguard>:8443")
+
+
+@app.command()
+def nodes() -> None:
+    """Liste les hyperviseurs enrôlés."""
+    _, db = _context()
+    rows = db.list_nodes()
+    if not rows:
+        typer.echo("Aucun hyperviseur enrôlé.")
+    for row in rows:
+        typer.echo(f"{row['name']:<16} {row['address']:<24} certificat {row['fingerprint'][:16]}…")
+
+
+@app.command("remove-node")
+def remove_node(node: Annotated[str, typer.Argument()]) -> None:
+    """Retire un hyperviseur : le Server ne lui envoie plus aucun ordre."""
+    settings, db = _context()
+    if not db.remove_node(node):
+        typer.echo("erreur : nœud inconnu", err=True)
+        raise typer.Exit(1)
+    _audit(settings, "agent.retrait", node)
+    typer.echo(f"Nœud « {node} » retiré. Pour le réenrôler, créez un nouveau jeton.")
 
 
 def main() -> None:
