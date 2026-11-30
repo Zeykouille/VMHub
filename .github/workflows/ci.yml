@@ -37,6 +37,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - name: Outils qcow2 (qemu-img, qemu-io) pour les tests de disques
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-utils
       - run: pip install -e ".[dev]"
       - run: vmgit --help
       - run: pytest -v

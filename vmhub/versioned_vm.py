@@ -1,0 +1,272 @@
+"""Une VM sous contrôle de version : réunit le dépôt `.vmgit/`, les disques qcow2 et l'hyperviseur.
+
+Organisation des disques ::
+
+    .vmgit/objects/<objet>.qcow2     disque figé d'un commit (lecture seule)
+    .vmgit/worktree/<branche>.qcow2  disque actif de la branche, posé sur le disque de son dernier commit
+    .vmgit/worktree/HEAD.qcow2       disque actif quand HEAD est détaché (checkout d'un commit)
+
+Chaque opération qui modifie la VM prend un verrou, vérifie l'état de la VM, et écrit son
+résultat (réussite ou refus) dans le journal d'audit `.vmgit/logs/audit.jsonl`.
+"""
+
+from __future__ import annotations
+
+import fcntl
+import os
+import shutil
+import time
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import disks
+from .audit import AuditLog
+from .errors import OperationRefusedError, RefNotFoundError, VMHubError
+from .hypervisor import Hypervisor, SimulatedHypervisor, open_hypervisor
+from .repository import Commit, Repository
+
+HYPERVISORS = ("libvirt", "simulation")
+
+
+@dataclass(frozen=True)
+class Status:
+    vm: str
+    branch: str | None
+    head: str | None
+    running: bool
+    dirty: bool
+    active_disk: Path
+
+
+class VersionedVM:
+    def __init__(self, repo: Repository, hypervisor: Hypervisor | None = None):
+        self.repo = repo
+        self.hv = hypervisor or open_hypervisor(repo.hypervisor_kind, repo.git_dir)
+        self.audit = AuditLog(repo.git_dir / "logs" / "audit.jsonl")
+        self.objects = repo.git_dir / "objects"
+        self.worktree = repo.git_dir / "worktree"
+
+    # ------------------------------------------------------------------ création
+
+    @classmethod
+    def init(
+        cls,
+        root: Path,
+        vm: str,
+        author: str,
+        hypervisor: str = "libvirt",
+        disk: Path | None = None,
+        default_branch: str = "main",
+    ) -> tuple[VersionedVM, Commit]:
+        """Met une VM sous contrôle de version : son disque devient le commit initial."""
+        if hypervisor not in HYPERVISORS:
+            raise VMHubError(f"hyperviseur inconnu : « {hypervisor} » (attendu : {', '.join(HYPERVISORS)})")
+        repo = Repository.init(root, vm, default_branch=default_branch, hypervisor=hypervisor)
+        try:
+            hv = open_hypervisor(hypervisor, repo.git_dir)
+            if isinstance(hv, SimulatedHypervisor) and not hv.exists(vm):
+                if disk is None:
+                    raise VMHubError("avec l'hyperviseur simulé, indiquez le disque de la VM avec --disk")
+                hv.define(vm, disk)
+            elif not hv.exists(vm):
+                raise VMHubError(f"VM inconnue de l'hyperviseur : « {vm} »")
+            self = cls(repo, hv)
+            commit = self._import_disk(Path(disk) if disk else hv.get_disk(vm), author)
+        except BaseException:
+            shutil.rmtree(repo.git_dir, ignore_errors=True)
+            raise
+        self.audit.write("init", "ok", user=author, vm=vm, commit=commit.id[:8])
+        return self, commit
+
+    def _import_disk(self, source: Path, author: str) -> Commit:
+        vm = self.repo.vm_name
+        if self.hv.is_running(vm):
+            raise OperationRefusedError(f"arrêtez la VM « {vm} » avant de la mettre sous contrôle de version")
+        source = Path(source).resolve()
+        if not source.is_file():
+            raise VMHubError(f"disque introuvable : {source}")
+        disks.check(source)
+        if disks.info(source).backing is not None:
+            raise OperationRefusedError("le disque de la VM a déjà une image parente : fusionnez-la d'abord")
+        obj = self.objects / f"{uuid.uuid4().hex}.qcow2"
+        shutil.move(str(source), obj)
+        try:
+            disks.freeze(obj)
+            branch = self.repo.current_branch()
+            active = self.worktree / f"{branch}.qcow2"
+            disks.create_overlay(active, obj)
+            self.hv.set_disk(vm, active)
+        except BaseException:
+            obj.chmod(0o644)
+            shutil.move(str(obj), source)
+            raise
+        return self.repo.create_commit("Commit initial", author=author, disk=obj.name)
+
+    # ------------------------------------------------------------------ outils
+
+    @contextmanager
+    def _lock(self) -> Iterator[None]:
+        path = self.repo.git_dir / "lock"
+        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise OperationRefusedError("une autre opération vmgit est en cours sur cette VM, réessayez") from exc
+            yield
+        finally:
+            os.close(fd)
+
+    @contextmanager
+    def _audited(self, action: str, author: str, **fields: object) -> Iterator[dict]:
+        """Exécute une opération sous verrou et journalise son résultat, réussite ou refus."""
+        extra: dict = {}
+        try:
+            with self._lock():
+                yield extra
+        except VMHubError as exc:
+            result = "refusé" if isinstance(exc, OperationRefusedError) else "erreur"
+            self.audit.write(action, result, user=author, vm=self.repo.vm_name, reason=exc.message, **fields)
+            raise
+        self.audit.write(action, "ok", user=author, vm=self.repo.vm_name, **fields, **extra)
+
+    def object_path(self, commit_id: str) -> Path:
+        commit = self.repo.read_commit(commit_id)
+        if not commit.disk:
+            raise RefNotFoundError(f"le commit {commit_id[:8]} n'a pas de disque associé")
+        return self.objects / commit.disk
+
+    def active_disk(self) -> Path:
+        branch = self.repo.current_branch()
+        return self.worktree / (f"{branch}.qcow2" if branch else "HEAD.qcow2")
+
+    def _ensure_stopped(self, what: str) -> None:
+        if self.hv.is_running(self.repo.vm_name):
+            raise OperationRefusedError(f"arrêtez la VM « {self.repo.vm_name} » avant de faire un {what}")
+
+    def status(self) -> Status:
+        active = self.active_disk()
+        return Status(
+            vm=self.repo.vm_name,
+            branch=self.repo.current_branch(),
+            head=self.repo.head_commit(),
+            running=self.hv.is_running(self.repo.vm_name),
+            dirty=active.exists() and disks.has_changes(active),
+            active_disk=active,
+        )
+
+    # ------------------------------------------------------------------ commit
+
+    def commit(self, message: str, author: str) -> Commit:
+        if not message.strip():
+            raise OperationRefusedError("le message de commit ne peut pas être vide")
+        with self._audited("commit", author) as extra:
+            self._ensure_stopped("commit (le commit à chaud arrive avec l'issue #10)")
+            active = self.active_disk()
+            if not active.exists():
+                raise VMHubError(f"disque actif introuvable : {active.name} (lancez « vmgit fsck »)")
+            if not disks.has_changes(active):
+                raise OperationRefusedError("rien à commiter : le disque n'a pas changé depuis le dernier commit")
+            obj = self.objects / f"{uuid.uuid4().hex}.qcow2"
+            os.replace(active, obj)
+            try:
+                disks.freeze(obj)
+                disks.create_overlay(active, obj)
+                commit = self.repo.create_commit(message, author=author, disk=obj.name)
+            except BaseException:
+                active.unlink(missing_ok=True)
+                obj.chmod(0o644)
+                os.replace(obj, active)
+                raise
+            extra["commit"] = commit.id[:8]
+        return commit
+
+    # ------------------------------------------------------------------ branches
+
+    def create_branch(self, name: str, author: str, start: str = "HEAD") -> str:
+        with self._audited("branch.create", author, branch=name):
+            commit_id = self.repo.create_branch(name, start)
+            try:
+                disks.create_overlay(self.worktree / f"{name}.qcow2", self.object_path(commit_id))
+            except BaseException:
+                self.repo._delete_ref("heads", name)
+                raise
+        return commit_id
+
+    def delete_branch(self, name: str, author: str) -> None:
+        with self._audited("branch.delete", author, branch=name):
+            self.repo.delete_branch(name)
+            (self.worktree / f"{name}.qcow2").unlink(missing_ok=True)
+
+    # ------------------------------------------------------------------ checkout
+
+    def checkout(self, rev: str, author: str, force: bool = False) -> float:
+        """Bascule la VM sur une branche ou un commit. Renvoie la durée en secondes."""
+        start = time.monotonic()
+        with self._audited("checkout", author, target=rev, force=force or None) as extra:
+            self._ensure_stopped("checkout")
+            current_branch = self.repo.current_branch()
+            if rev == current_branch:
+                raise OperationRefusedError(f"la VM est déjà sur la branche « {rev} »")
+            old_active = self.active_disk()
+            dirty = old_active.exists() and disks.has_changes(old_active)
+            if dirty and not force:
+                raise OperationRefusedError(
+                    "la VM a des changements non commités : faites un commit, ou utilisez --force pour les abandonner"
+                )
+            is_branch = rev in self.repo.branches()
+            commit_id = self.repo.resolve(rev)
+            target = self.worktree / (f"{rev}.qcow2" if is_branch else "HEAD.qcow2")
+            if not is_branch:
+                target.unlink(missing_ok=True)
+            if not target.exists():
+                disks.create_overlay(target, self.object_path(commit_id))
+            self.repo.set_head(rev)
+            self.hv.set_disk(self.repo.vm_name, target)
+            if old_active != target and (dirty or current_branch is None):
+                # --force : les changements non commités sont abandonnés (on repart du dernier commit).
+                old_head = self.repo.branches().get(current_branch) if current_branch else None
+                old_active.unlink(missing_ok=True)
+                if old_head:
+                    disks.create_overlay(old_active, self.object_path(old_head))
+            extra["commit"] = commit_id[:8]
+            extra["duration_ms"] = round((time.monotonic() - start) * 1000)
+        return time.monotonic() - start
+
+    # ------------------------------------------------------------------ vérification
+
+    def fsck(self) -> list[str]:
+        """Vérifie toute la chaîne : objets présents, en lecture seule, sains, et branches cohérentes."""
+        problems: list[str] = []
+        for cid in self.repo.all_commit_ids():
+            try:
+                obj = self.object_path(cid)
+                if not obj.is_file():
+                    problems.append(f"commit {cid[:8]} : disque manquant ({obj.name})")
+                    continue
+                if obj.stat().st_mode & 0o222:
+                    problems.append(f"commit {cid[:8]} : disque modifiable (il devrait être en lecture seule)")
+                disks.check(obj)
+            except VMHubError as exc:
+                problems.append(f"commit {cid[:8]} : {exc.message}")
+        refs = dict(self.repo.branches())
+        for name, cid in refs.items():
+            active = self.worktree / f"{name}.qcow2"
+            try:
+                if not active.exists():
+                    problems.append(f"branche {name} : disque actif manquant")
+                    continue
+                backing = disks.info(active).backing
+                expected = self.object_path(cid)
+                if backing is None or backing.resolve() != expected.resolve():
+                    problems.append(f"branche {name} : le disque actif ne s'appuie pas sur le commit {cid[:8]}")
+                disks.chain(active)
+            except VMHubError as exc:
+                problems.append(f"branche {name} : {exc.message}")
+        self.audit.write(
+            "fsck", "ok" if not problems else "problèmes", user=None, vm=self.repo.vm_name, problems=len(problems)
+        )
+        return problems
