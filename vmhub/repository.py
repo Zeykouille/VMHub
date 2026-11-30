@@ -135,7 +135,7 @@ class Repository:
     # ---- création / ouverture
 
     @classmethod
-    def init(cls, root: Path, vm_name: str, default_branch: str = "main") -> Repository:
+    def init(cls, root: Path, vm_name: str, default_branch: str = "main", hypervisor: str = "libvirt") -> Repository:
         root = Path(root).resolve()
         git_dir = root / VMGIT_DIR
         if git_dir.exists():
@@ -144,11 +144,16 @@ class Repository:
             raise InvalidRefNameError(f"nom de VM invalide : « {vm_name} »")
         validate_ref_name(default_branch)
 
-        for sub in ("refs/heads", "refs/tags", "commits", "objects", "worktree"):
+        for sub in ("refs/heads", "refs/tags", "commits", "objects", "worktree", "logs"):
             (git_dir / sub).mkdir(parents=True, exist_ok=True)
 
         config = configparser.ConfigParser()
-        config["core"] = {"format": FORMAT_VERSION, "vm": vm_name, "default_branch": default_branch}
+        config["core"] = {
+            "format": FORMAT_VERSION,
+            "vm": vm_name,
+            "default_branch": default_branch,
+            "hypervisor": hypervisor,
+        }
         lines: list[str] = []
         for section in config.sections():
             lines.append(f"[{section}]")
@@ -171,6 +176,10 @@ class Repository:
     @property
     def vm_name(self) -> str:
         return self._config.get("core", "vm")
+
+    @property
+    def hypervisor_kind(self) -> str:
+        return self._config.get("core", "hypervisor", fallback="libvirt")
 
     @property
     def default_branch(self) -> str:
@@ -392,7 +401,27 @@ class Repository:
             commit = self.read_commit(cid)
             commits.append(commit)
             stack.extend(commit.parents)
-        commits.sort(key=lambda c: (c.timestamp, c.id), reverse=True)
+        # Tri par date, puis par « génération » (distance à la racine) : un commit passe toujours
+        # avant ses parents, même quand plusieurs commits ont été créés dans la même seconde.
+        by_id = {c.id: c for c in commits}
+        generation: dict[str, int] = {}
+
+        def gen(cid: str) -> int:
+            # version itérative : pas de limite de récursion sur les longs historiques
+            stack = [cid]
+            while stack:
+                top = stack[-1]
+                parents = [p for p in by_id[top].parents if p in by_id and p not in generation]
+                if parents:
+                    stack.extend(parents)
+                    continue
+                stack.pop()
+                if top not in generation:
+                    known = [generation[p] for p in by_id[top].parents if p in generation]
+                    generation[top] = 1 + max(known, default=0)
+            return generation[cid]
+
+        commits.sort(key=lambda c: (c.timestamp, gen(c.id), c.id), reverse=True)
         return commits[:limit] if limit else commits
 
     def decorations(self) -> dict[str, list[str]]:

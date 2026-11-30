@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -43,22 +44,48 @@ def test_version():
     assert result.stdout.startswith("vmgit ")
 
 
+needs_qemu = pytest.mark.skipif(not shutil.which("qemu-img"), reason="qemu-img nécessaire")
+
+
+def make_disk(path):
+    subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", str(path), "64M"], check=True)
+    return path
+
+
+@needs_qemu
 def test_init_puis_branch(tmp_path):
-    result = vmgit("init", "debian-lab", cwd=tmp_path)
+    disk = make_disk(tmp_path / "vm.qcow2")
+    result = vmgit("init", "debian-lab", "repo", "--hypervisor", "simulation", "--disk", str(disk), cwd=tmp_path)
     assert result.returncode == 0, result.stderr
-    assert (tmp_path / ".vmgit" / "HEAD").is_file()
+    assert "Commit initial" in result.stdout
+    repo = tmp_path / "repo"
+    assert vmgit("branch", "essai", cwd=repo).returncode == 0
+    listing = vmgit("branch", cwd=repo).stdout
+    assert "* main" in listing and "essai" in listing
+    assert "Aucun changement" in vmgit("status", cwd=repo).stdout
+    refused = vmgit("commit", "-m", "vide", cwd=repo)
+    assert refused.returncode == 1 and "rien à commiter" in refused.stderr
+    assert vmgit("checkout", "essai", cwd=repo).returncode == 0
+    assert "branche essai" in vmgit("status", cwd=repo).stdout
+    assert vmgit("fsck", cwd=repo).returncode == 0
+    assert vmgit("branch", "-d", "essai", cwd=repo).returncode == 1  # branche courante
 
-    result = vmgit("branch", cwd=tmp_path)
-    assert result.returncode == 0
-    assert "* main (aucun commit)" in result.stdout
 
-
+@needs_qemu
 def test_init_deux_fois_erreur_claire(tmp_path):
-    vmgit("init", "debian-lab", cwd=tmp_path)
-    result = vmgit("init", "debian-lab", cwd=tmp_path)
+    disk = make_disk(tmp_path / "vm.qcow2")
+    vmgit("init", "debian-lab", "--hypervisor", "simulation", "--disk", str(disk), cwd=tmp_path)
+    result = vmgit("init", "debian-lab", "--hypervisor", "simulation", "--disk", str(disk), cwd=tmp_path)
     assert result.returncode == 1
     assert "existe déjà" in result.stderr
     assert "Traceback" not in result.stderr
+
+
+def test_init_libvirt_absent_erreur_claire(tmp_path):
+    result = vmgit("init", "debian-lab", "--hypervisor", "inconnu", cwd=tmp_path)
+    assert result.returncode == 1
+    assert "hyperviseur inconnu" in result.stderr
+    assert not (tmp_path / ".vmgit").exists()
 
 
 def test_hors_depot_erreur_claire(tmp_path):
@@ -72,16 +99,6 @@ def test_option_C(repo_with_history, tmp_path_factory):
     result = vmgit("-C", str(repo_with_history.root), "branch", cwd=elsewhere)
     assert result.returncode == 0
     assert "test-nginx" in result.stdout
-
-
-def test_branch_creation_et_suppression(repo_with_history):
-    root = repo_with_history.root
-    assert vmgit("branch", "essai", cwd=root).returncode == 0
-    assert "essai" in vmgit("branch", cwd=root).stdout
-    assert vmgit("branch", "-d", "essai", cwd=root).returncode == 0
-    refused = vmgit("branch", "-d", "main", cwd=root)
-    assert refused.returncode == 1
-    assert "branche courante" in refused.stderr
 
 
 def test_log(repo_with_history):
@@ -106,8 +123,8 @@ def test_tag(repo_with_history):
 @pytest.mark.parametrize(
     "args, issue",
     [
-        (["commit", "-m", "x"], "#9"),
-        (["checkout", "main"], "#12"),
+        (["commit", "-m", "x", "--live"], "#10"),
+        (["fork", "copie"], "#26"),
         (["diff", "main"], "#15"),
         (["ci"], "#28"),
     ],
