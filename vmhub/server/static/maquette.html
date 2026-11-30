@@ -372,7 +372,7 @@ function renderTree() {
   let h = '<div class="side-title">Infrastructure</div>';
   h += it("", s.type === "datacenter", 'data-go="datacenter"', `${ic("dc")}Datacenter`);
   for (const n of Object.keys(state.nodes)) {
-    h += it("l1", s.type === "node" && s.name === n, `data-go="node" data-name="${n}"`, `${ic("server")}${n}<span class="state on"></span>`);
+    h += it("l1", s.type === "node" && s.name === n, `data-go="node" data-name="${n}"`, `${ic("server")}${n}<span class="state ${state.nodes[n].online === false ? "off" : "on"}"></span>`);
     for (const v of state.vms.filter((v) => v.node === n))
       h += it("l2", s.type === "vm" && s.name === v.name, `data-go="vm" data-name="${esc(v.name)}"`, `${ic("vm")}${esc(v.name)}<span class="state ${v.status}"></span>`);
   }
@@ -467,7 +467,7 @@ function viewVM(name, cur) {
       <tr><th style="font-size:14px">Disque</th><td><span class="mono">.vmgit/worktree/${head}.qcow2</span> · chaîne de ${r ? 4 : 1} couche(s) · ${v.disk} Go</td></tr>
       <tr><th style="font-size:14px">Réseau</th><td>virtio · réseau « default » (NAT)</td></tr><tr><th style="font-size:14px">Console</th><td>VNC sur 127.0.0.1 uniquement</td></tr><tr><th style="font-size:14px">Agent invité</th><td>qemu-guest-agent actif</td></tr></tbody></table>`;
   } else if (v.real) {
-    h += `<div id="real-audit" data-rvm="${esc(name)}" class="Box Box-body muted">Chargement du journal d'audit de la VM…</div>`;
+    h += `<div id="real-audit" data-rvm="${esc(name)}" data-rnode="${esc(v.node)}" class="Box Box-body muted">Chargement du journal d'audit de la VM…</div>`;
   } else {
     const rows = state.tasks.filter((x) => x.target === name);
     h += rows.length ? `<div class="Box">${rows.map(taskRow).join("")}</div>` : '<div class="Box Box-body muted">Aucune action sur cette VM depuis l\'ouverture de la maquette.</div>';
@@ -521,7 +521,7 @@ function viewVersions(name) {
     side = `<div class="Box"><div class="Box-header" style="flex-wrap:wrap"><b style="flex:1">${esc(c.msg)}</b><span class="sha muted">${c.id}</span></div>
       <div class="Box-body"><div class="by" style="display:flex;gap:6px;align-items:center;font-size:12px" class="muted">${av(c.author, true)}<b>${c.author}</b><span class="muted">a commité à ${c.date} · parent <span class="sha">${(c.parents[0] || "aucun").slice(0, 7)}</span></span></div>
       <div class="toolbar" style="margin-bottom:0"><button class="btn sm" data-act="checkout" data-rev="${c.id}">Checkout de ce commit</button><button class="btn sm" data-act="tag" data-rev="${c.id}">${ic("tag")}Poser un tag</button></div>
-      ${repo.real ? `<div id="real-layers" data-rvm="${esc(name)}" data-id="${c.id}" class="layers muted" style="font-size:12px">Chargement de la chaîne qcow2…</div>
+      ${repo.real ? `<div id="real-layers" data-rvm="${esc(name)}" data-rnode="${esc(vm(name).node)}" data-id="${c.id}" class="layers muted" style="font-size:12px">Chargement de la chaîne qcow2…</div>
         <div class="flash warn" style="margin:16px 0 0">${ic("warn")}<div>Le diff des fichiers de la VM utilise libguestfs sur un nœud KVM : il arrive avec l'issue #15.</div></div>` : layersFor(repo, c.id) + diffFor(c.id)}</div></div>`;
   } else {
     side = `<div class="Box Box-body"><h2 style="font-size:14px;margin-bottom:8px">Sélectionnez un commit</h2><p class="muted" style="margin:0">Cliquez sur un commit pour voir les fichiers modifiés <b>dans la VM</b> par rapport à son parent, calculés par libguestfs sans démarrer la VM.</p>
@@ -574,8 +574,10 @@ async function api(method, path, body) {
   if (!r.ok) { const e = new Error((data.error && data.error.message) || `erreur ${r.status}`); e.status = r.status; e.code = data.error && data.error.code; throw e; }
   return data;
 }
-async function refreshReal(name) {
-  const d = await api("GET", `/api/vms/${encodeURIComponent(name)}`);
+const vmUrl = (node, name) => `/api/nodes/${encodeURIComponent(node)}/vms/${encodeURIComponent(name)}`;
+async function refreshReal(name, node) {
+  node = node || (vm(name) || {}).node;
+  const d = await api("GET", vmUrl(node, name));
   state.repo[name] = {
     real: true, head: d.branch, branches: d.branches, tags: d.tags,
     commits: d.commits.map((c) => ({ id: c.id, msg: c.message.split("\n")[0], author: c.author, date: fmtDate(c.timestamp), parents: c.parents, ci: null })),
@@ -587,11 +589,17 @@ async function refreshReal(name) {
 async function loadReal() {
   try {
     const d = await api("GET", "/api/vms");
-    if (!d.vms.length) return;
-    REAL.on = true; REAL.node = d.node;
-    state.nodes[d.node] = { label: "Serveur Oracle · dépôts .vmgit réels (hyperviseur simulé)", ip: "127.0.0.1", cpu: 4, cores: 4, ram: [1.2, 24], disk: [6, 193] };
-    for (const v of d.vms) await refreshReal(v.name);
-    state.sel = { type: "vm", name: d.vms[0].name }; state.tab.vm = "Versions"; render();
+    if (!d.vms.length && !d.nodes.length) return;
+    REAL.on = true;
+    const realNodes = d.nodes.map((n) => n.name);
+    state.vms = state.vms.filter((v) => !realNodes.includes(v.node));  // les vrais nœuds remplacent les simulés
+    for (const n of d.nodes) {
+      state.nodes[n.name] = { label: n.kind === "agent" ? "Hyperviseur KVM · VMHub Agent (TLS mutuel)" : "Serveur Oracle · dépôts .vmgit réels (hyperviseur simulé)",
+        ip: n.kind === "agent" ? "WireGuard" : "127.0.0.1", cpu: 4, cores: 4, ram: [1.2, 24], disk: [6, 193], online: n.status === "en ligne", real: true };
+      if (n.status !== "en ligne") toast(`Le nœud ${n.name} est injoignable : ${n.error || ""}`, true);
+    }
+    for (const v of d.vms) await refreshReal(v.name, v.node);
+    if (d.vms.length) { state.sel = { type: "vm", name: d.vms[0].name }; state.tab.vm = "Versions"; } render();
     toast(`${d.vms.length} VM versionnée(s) chargée(s) depuis le serveur.`);
   } catch (e) { toast("Données réelles indisponibles : " + e.message, true); }
 }
@@ -599,7 +607,7 @@ async function hydrate() {
   const lay = $("#real-layers");
   if (lay) {
     try {
-      const d = await api("GET", `/api/vms/${encodeURIComponent(lay.dataset.rvm)}/commits/${lay.dataset.id}/layers`);
+      const d = await api("GET", `${vmUrl(lay.dataset.rnode, lay.dataset.rvm)}/commits/${lay.dataset.id}/layers`);
       lay.classList.remove("muted");
       lay.innerHTML = `<div class="muted" style="font-size:12px">Chaîne de disques qcow2 réelle · ${d.layers.length} couche(s)</div>` +
         d.layers.map((c, i) => `<div class="layer ${i === 0 ? "top" : ""}" style="margin-left:${i * 10}px"><span class="sha">${c.id.slice(0, 7)}</span>${esc(c.message.split("\n")[0])}<span class="sz">${fmtSize(c.size)}</span></div>`).join("");
@@ -608,14 +616,14 @@ async function hydrate() {
   const au = $("#real-audit");
   if (au) {
     try {
-      const d = await api("GET", `/api/vms/${encodeURIComponent(au.dataset.rvm)}/audit`);
+      const d = await api("GET", `${vmUrl(au.dataset.rnode, au.dataset.rvm)}/audit`);
       au.className = "Box";
-      au.innerHTML = d.entries.length ? d.entries.map((x) => taskRow({ t: fmtDate(x.ts), user: x.user || "système", node: REAL.node, target: x.vm || "", action: [x.action, x.target, x.commit, x.branch, x.tag].filter(Boolean).join(" "), result: x.result === "ok" ? "OK" : `${x.result === "refusé" ? "Refusé" : "Erreur"} : ${x.reason || ""}`, ms: x.duration_ms != null ? (x.duration_ms / 1000).toFixed(2).replace(".", ",") + " s" : "—" })).join("") : '<div class="Box-row muted">Aucune entrée.</div>';
+      au.innerHTML = d.entries.length ? d.entries.map((x) => taskRow({ t: fmtDate(x.ts), user: x.user || "système", node: au.dataset.rnode, target: x.vm || "", action: [x.action, x.target, x.commit, x.branch, x.tag].filter(Boolean).join(" "), result: x.result === "ok" ? "OK" : `${x.result === "refusé" ? "Refusé" : "Erreur"} : ${x.reason || ""}`, ms: x.duration_ms != null ? (x.duration_ms / 1000).toFixed(2).replace(".", ",") + " s" : "—" })).join("") : '<div class="Box-row muted">Aucune entrée.</div>';
     } catch (e) { au.textContent = "Journal indisponible : " + e.message; }
   }
 }
 async function realAct(a, v, el) {
-  const name = v.name, url = `/api/vms/${encodeURIComponent(name)}`, t0 = performance.now();
+  const name = v.name, url = vmUrl(v.node, name), t0 = performance.now();
   const done = async (action, msg) => {
     await refreshReal(name); log(v.node, name, action, "OK", ((performance.now() - t0) / 1000).toFixed(2).replace(".", ",") + " s"); toast(msg); render();
   };

@@ -1,34 +1,31 @@
-"""API JSON des versions : historique, branches, tags, commit et checkout, avec contrôle des rôles.
+"""API JSON du Server : nœuds, VM versionnées, historique, commit, checkout, branches, tags ; enrôlement des Agents.
 
-Toutes les routes exigent une session complète (mot de passe + MFA). Chaque refus de droits est
-journalisé dans l'audit du Server ; chaque opération sur une VM l'est aussi dans l'audit de la VM.
+Toutes les routes `/api/...` (sauf l'enrôlement) exigent une session complète (mot de passe + MFA).
+Les rôles sont vérifiés ici, côté Server : chaque refus est journalisé dans l'audit du Server.
+Les opérations sur une VM sont exécutées par son nœud (local, ou Agent distant en TLS mutuel) et
+journalisées dans l'audit de la VM avec le nom de l'utilisateur.
 """
 
 from __future__ import annotations
 
-import subprocess
+import re
 from collections.abc import Callable
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from .. import disks
 from ..audit import AuditLog
-from ..errors import (
-    AmbiguousRefError,
-    InvalidRefNameError,
-    NotARepositoryError,
-    OperationRefusedError,
-    RefExistsError,
-    RefNotFoundError,
-    VMHubError,
-)
-from ..hypervisor import SimulatedHypervisor
-from .nodes import LocalNode
+from ..errors import RefNotFoundError, VMHubError, http_status
+from ..pki import CertificateAuthority, fingerprint
+from . import security as sec
+from .db import Database
 
 ROLE_LEVEL = {"lecteur": 0, "dev": 1, "admin": 2}
 ROLE_NAME = {"lecteur": "Lecteur", "dev": "Développeur", "admin": "Admin"}
+NODE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{1,31}$")
+ADDRESS = re.compile(r"^(\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+):[0-9]{2,5}$")
+ENROLL_TTL = 30 * 60
 
 
 class CommitIn(BaseModel):
@@ -45,22 +42,27 @@ class RefIn(BaseModel):
     start: str = "HEAD"
 
 
-def _status_for(exc: VMHubError) -> int:
-    if isinstance(exc, RefNotFoundError | NotARepositoryError):
-        return 404
-    if isinstance(exc, OperationRefusedError | RefExistsError):
-        return 409
-    if isinstance(exc, InvalidRefNameError | AmbiguousRefError):
-        return 400
-    return 500
+class EnrollIn(BaseModel):
+    token: str
+    name: str
+    address: str
+    csr: str
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
 
 
-def install_api(app: FastAPI, node: LocalNode, audit: AuditLog, current: Callable, client_ip: Callable) -> None:
-    def auth(request: Request, minimum: str, action: str, vm: str | None = None):
+def install_api(
+    app: FastAPI,
+    nodes: Callable[[], dict],
+    db: Database,
+    ca: CertificateAuthority,
+    audit: AuditLog,
+    current: Callable,
+    client_ip: Callable,
+) -> None:
+    def auth(request: Request, minimum: str, action: str, vm: str | None = None, node: str | None = None):
         """Renvoie (session, None) ou (None, réponse d'erreur)."""
         s = current(request)
         if s is None or s["stage"] != "full":
@@ -71,6 +73,7 @@ def install_api(app: FastAPI, node: LocalNode, audit: AuditLog, current: Callabl
                 "refusé",
                 user=s["username"],
                 ip=client_ip(request),
+                node=node,
                 vm=vm,
                 reason=f"rôle {s['role']} insuffisant (minimum : {minimum})",
             )
@@ -85,20 +88,15 @@ def install_api(app: FastAPI, node: LocalNode, audit: AuditLog, current: Callabl
         try:
             return fn()
         except VMHubError as exc:
-            return _error(_status_for(exc), exc.code, exc.message)
+            return _error(http_status(exc), exc.code, exc.message)
 
-    def summary(name: str) -> dict:
-        vmv = node.vm(name)
-        st = vmv.status()
-        return {
-            "name": name,
-            "node": node.name,
-            "hypervisor": vmv.repo.hypervisor_kind,
-            "running": st.running,
-            "branch": st.branch,
-            "head": st.head,
-            "dirty": st.dirty,
-        }
+    def node_of(name: str):
+        found = nodes().get(name)
+        if found is None:
+            raise RefNotFoundError(f"nœud inconnu : « {name} »")
+        return found
+
+    # ------------------------------------------------------------------ lecture
 
     @app.get("/api/me")
     def me(request: Request):
@@ -107,160 +105,95 @@ def install_api(app: FastAPI, node: LocalNode, audit: AuditLog, current: Callabl
 
     @app.get("/api/vms")
     def list_vms(request: Request):
+        """Toutes les VM de tous les nœuds. Un nœud injoignable est signalé sans bloquer les autres."""
         _, err = auth(request, "lecteur", "api.vms")
-        return err or run(lambda: {"node": node.name, "vms": [summary(n) for n in node.vm_names()]})
-
-    @app.get("/api/vms/{vm}")
-    def vm_detail(request: Request, vm: str):
-        _, err = auth(request, "lecteur", "api.vm", vm)
         if err:
             return err
+        out_nodes, out_vms = [], []
+        for name, node in nodes().items():
+            try:
+                vms = node.list_vms()
+                out_nodes.append({"name": name, "kind": node.kind, "status": "en ligne", "vms": len(vms)})
+                out_vms.extend(vms)
+            except VMHubError as exc:
+                out_nodes.append({"name": name, "kind": node.kind, "status": "injoignable", "error": exc.message})
+        return {"nodes": out_nodes, "vms": out_vms}
 
-        def build():
-            vmv = node.vm(vm)
-            repo = vmv.repo
-            commits = repo.log("HEAD") if repo.head_commit() else []
-            seen = {c.id for c in commits}
-            for cid in repo.branches().values():  # commits des autres branches
-                for c in repo.log(cid):
-                    if c.id not in seen:
-                        seen.add(c.id)
-                        commits.append(c)
-            # un commit passe toujours avant ses parents, même créés dans la même seconde
-            depth: dict[str, int] = {}
-            by_id = {c.id: c for c in commits}
-            for c in commits:
-                stack = [c.id]
-                while stack:
-                    top = stack[-1]
-                    todo = [p for p in by_id[top].parents if p in by_id and p not in depth]
-                    if todo:
-                        stack.extend(todo)
-                        continue
-                    stack.pop()
-                    depth[top] = 1 + max((depth[p] for p in by_id[top].parents if p in by_id), default=0)
-            commits.sort(key=lambda c: (c.timestamp, depth[c.id]), reverse=True)
-            return {
-                **summary(vm),
-                "branches": repo.branches(),
-                "tags": repo.tags(),
-                "commits": [
-                    {
-                        "id": c.id,
-                        "message": c.message,
-                        "author": c.author,
-                        "timestamp": c.timestamp,
-                        "parents": list(c.parents),
-                    }
-                    for c in commits
-                ],
-            }
+    base = "/api/nodes/{node}/vms/{vm}"
 
-        return run(build)
+    @app.get(base)
+    def vm_detail(request: Request, node: str, vm: str):
+        _, err = auth(request, "lecteur", "api.vm", vm, node)
+        return err or run(lambda: node_of(node).vm_detail(vm))
 
-    @app.get("/api/vms/{vm}/commits/{commit_id}/layers")
-    def layers(request: Request, vm: str, commit_id: str):
-        _, err = auth(request, "lecteur", "api.layers", vm)
-        if err:
-            return err
+    @app.get(base + "/commits/{commit_id}/layers")
+    def layers(request: Request, node: str, vm: str, commit_id: str):
+        _, err = auth(request, "lecteur", "api.layers", vm, node)
+        return err or run(lambda: node_of(node).layers(vm, commit_id))
 
-        def build():
-            vmv = node.vm(vm)
-            cid = vmv.repo.resolve(commit_id)
-            out, cur = [], cid
-            while cur:
-                c = vmv.repo.read_commit(cur)
-                path = vmv.object_path(cur)
-                size = disks.info(path).actual_size if path.exists() else None
-                out.append({"id": c.id, "message": c.message, "size": size})
-                cur = c.parents[0] if c.parents else None
-            return {"commit": cid, "layers": out}
+    @app.get(base + "/audit")
+    def vm_audit(request: Request, node: str, vm: str):
+        _, err = auth(request, "lecteur", "api.audit", vm, node)
+        return err or run(lambda: node_of(node).audit(vm))
 
-        return run(build)
+    # ------------------------------------------------------------------ écriture
 
-    @app.get("/api/vms/{vm}/audit")
-    def vm_audit(request: Request, vm: str):
-        _, err = auth(request, "lecteur", "api.audit", vm)
-        return err or run(lambda: {"entries": node.vm(vm).audit.tail(50)})
+    @app.post(base + "/commit")
+    def commit(request: Request, node: str, vm: str, body: CommitIn):
+        s, err = auth(request, "dev", "commit", vm, node)
+        return err or run(lambda: node_of(node).commit(vm, body.message, s["username"]))
 
-    @app.post("/api/vms/{vm}/commit")
-    def commit(request: Request, vm: str, body: CommitIn):
-        s, err = auth(request, "dev", "commit", vm)
-        if err:
-            return err
-
-        def do():
-            c = node.vm(vm).commit(body.message, s["username"])
-            return {"commit": c.id, "message": c.message}
-
-        return run(do)
-
-    @app.post("/api/vms/{vm}/checkout")
-    def checkout(request: Request, vm: str, body: CheckoutIn):
-        s, err = auth(request, "admin" if body.force else "dev", "checkout --force" if body.force else "checkout", vm)
-        if err:
-            return err
-
-        def do():
-            seconds = node.vm(vm).checkout(body.rev, s["username"], force=body.force)
-            return {**summary(vm), "duration_ms": round(seconds * 1000)}
-
-        return run(do)
-
-    @app.post("/api/vms/{vm}/branches")
-    def create_branch(request: Request, vm: str, body: RefIn):
-        s, err = auth(request, "dev", "branch.create", vm)
-        if err:
-            return err
-        return run(
-            lambda: {"branch": body.name, "commit": node.vm(vm).create_branch(body.name, s["username"], body.start)}
+    @app.post(base + "/checkout")
+    def checkout(request: Request, node: str, vm: str, body: CheckoutIn):
+        s, err = auth(
+            request, "admin" if body.force else "dev", "checkout --force" if body.force else "checkout", vm, node
         )
+        return err or run(lambda: node_of(node).checkout(vm, body.rev, s["username"], force=body.force))
 
-    @app.delete("/api/vms/{vm}/branches/{name:path}")
-    def delete_branch(request: Request, vm: str, name: str):
-        s, err = auth(request, "admin", "branch.delete", vm)
-        if err:
-            return err
+    @app.post(base + "/branches")
+    def create_branch(request: Request, node: str, vm: str, body: RefIn):
+        s, err = auth(request, "dev", "branch.create", vm, node)
+        return err or run(lambda: node_of(node).create_branch(vm, body.name, body.start, s["username"]))
 
-        def do():
-            node.vm(vm).delete_branch(name, s["username"])
-            return {"deleted": name}
+    @app.delete(base + "/branches/{name:path}")
+    def delete_branch(request: Request, node: str, vm: str, name: str):
+        s, err = auth(request, "admin", "branch.delete", vm, node)
+        return err or run(lambda: node_of(node).delete_branch(vm, name, s["username"]))
 
-        return run(do)
+    @app.post(base + "/tags")
+    def create_tag(request: Request, node: str, vm: str, body: RefIn):
+        s, err = auth(request, "dev", "tag.create", vm, node)
+        return err or run(lambda: node_of(node).create_tag(vm, body.name, body.start, s["username"]))
 
-    @app.post("/api/vms/{vm}/tags")
-    def create_tag(request: Request, vm: str, body: RefIn):
-        s, err = auth(request, "dev", "tag.create", vm)
-        if err:
-            return err
+    @app.post(base + "/simulate-write")
+    def simulate_write(request: Request, node: str, vm: str):
+        s, err = auth(request, "dev", "simulation.ecriture", vm, node)
+        return err or run(lambda: node_of(node).simulate_write(vm, s["username"]))
 
-        def do():
-            vmv = node.vm(vm)
-            cid = vmv.repo.create_tag(body.name, body.start)
-            vmv.audit.write("tag.create", "ok", user=s["username"], vm=vm, tag=body.name, commit=cid[:8])
-            return {"tag": body.name, "commit": cid}
+    # ------------------------------------------------------------------ enrôlement des Agents
 
-        return run(do)
-
-    @app.post("/api/vms/{vm}/simulate-write")
-    def simulate_write(request: Request, vm: str):
-        """Hyperviseur simulé uniquement : écrit dans le disque comme le ferait la VM."""
-        s, err = auth(request, "dev", "simulation.ecriture", vm)
-        if err:
-            return err
-
-        def do():
-            vmv = node.vm(vm)
-            if not isinstance(vmv.hv, SimulatedHypervisor):
-                raise OperationRefusedError("disponible uniquement avec l'hyperviseur simulé")
-            disk = vmv.active_disk()
-            offset = (abs(hash((disk.name, len(vmv.repo.all_commit_ids())))) % 60) * 1024 * 1024
-            proc = subprocess.run(
-                ["qemu-io", "-c", f"write -P 0x5a {offset} 1M", str(disk)], capture_output=True, text=True
+    @app.post("/api/agents/enroll")
+    def enroll(request: Request, body: EnrollIn):
+        """Sans session : protégé par un jeton à usage unique créé par un admin (vmhub-server enroll-token)."""
+        ip = client_ip(request)
+        if db.failures(f"enroll:{ip}", 15 * 60) >= 10:
+            audit.write("agent.enrolement", "bloqué", ip=ip, node=body.name, reason="trop_de_tentatives")
+            return _error(429, "too_many_attempts", "Trop de tentatives. Réessayez dans 15 minutes.")
+        expected = db.consume_enrollment_token(sec.token_hash(body.token))
+        if expected is None or expected != body.name:
+            db.add_failure(f"enroll:{ip}")
+            audit.write("agent.enrolement", "refusé", ip=ip, node=body.name, reason="jeton_invalide")
+            return _error(
+                403, "invalid_token", "Jeton d'enrôlement invalide, expiré, déjà utilisé ou prévu pour un autre nœud."
             )
-            if proc.returncode != 0:
-                raise VMHubError("écriture simulée impossible (qemu-io)")
-            vmv.audit.write("simulation.ecriture", "ok", user=s["username"], vm=vm, disk=disk.name)
-            return summary(vm)
-
-        return run(do)
+        if not NODE_NAME.match(body.name) or not ADDRESS.match(body.address):
+            return _error(400, "invalid", "Nom de nœud ou adresse invalide.")
+        host = body.address.rsplit(":", 1)[0].strip("[]")
+        try:
+            cert = ca.sign_agent(body.csr.encode(), body.name, host)
+        except ValueError as exc:
+            audit.write("agent.enrolement", "refusé", ip=ip, node=body.name, reason="csr_invalide")
+            return _error(400, "invalid_csr", str(exc))
+        db.register_node(body.name, body.address, fingerprint(cert))
+        audit.write("agent.enrolement", "ok", ip=ip, node=body.name, address=body.address)
+        return {"certificate": cert.decode(), "ca": ca.ca_pem().decode()}

@@ -47,6 +47,18 @@ CREATE TABLE IF NOT EXISTS login_failures (
     ts  INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_failures ON login_failures(key, ts);
+CREATE TABLE IF NOT EXISTS nodes (
+    name        TEXT PRIMARY KEY,
+    address     TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    enrolled_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS enrollment_tokens (
+    token_hash TEXT PRIMARY KEY,
+    node       TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    used_at    INTEGER
+);
 """
 
 
@@ -190,3 +202,42 @@ class Database:
     def clear_failures(self, key: str) -> None:
         with self.connect() as conn:
             conn.execute("DELETE FROM login_failures WHERE key = ?", (key,))
+
+    # ---- nœuds (Agents enrôlés)
+
+    def add_enrollment_token(self, node: str, token_hash: str, ttl: int) -> None:
+        now = int(time.time())
+        with self.connect() as conn:
+            conn.execute("UPDATE enrollment_tokens SET used_at = ? WHERE node = ? AND used_at IS NULL", (now, node))
+            conn.execute("INSERT INTO enrollment_tokens VALUES (?, ?, ?, NULL)", (token_hash, node, now + ttl))
+
+    def consume_enrollment_token(self, token_hash: str) -> str | None:
+        """Utilise un jeton valide et renvoie le nom du nœud prévu, ou None. Usage unique, même en concurrence."""
+        now = int(time.time())
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT node FROM enrollment_tokens WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?",
+                (token_hash, now),
+            ).fetchone()
+            if row is None:
+                return None
+            cur = conn.execute(
+                "UPDATE enrollment_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL", (now, token_hash)
+            )
+            return row["node"] if cur.rowcount == 1 else None
+
+    def register_node(self, name: str, address: str, fingerprint: str) -> None:
+        with self.connect() as conn:
+            conn.execute(
+                "INSERT INTO nodes VALUES (?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET "
+                "address = excluded.address, fingerprint = excluded.fingerprint, enrolled_at = excluded.enrolled_at",
+                (name, address, fingerprint, int(time.time())),
+            )
+
+    def list_nodes(self) -> list[sqlite3.Row]:
+        with self.connect() as conn:
+            return conn.execute("SELECT * FROM nodes ORDER BY name").fetchall()
+
+    def remove_node(self, name: str) -> bool:
+        with self.connect() as conn:
+            return conn.execute("DELETE FROM nodes WHERE name = ?", (name,)).rowcount == 1

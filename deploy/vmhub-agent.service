@@ -1,0 +1,32 @@
+# VMHub Agent — service systemd (sur chaque hyperviseur : node-01, node-02...)
+# Prérequis : vmhub-agent enroll (voir docs/INFRASTRUCTURE.md, « Installer un Agent »)
+[Unit]
+Description=VMHub Agent (pilotage de l'hyperviseur, TLS mutuel)
+After=network-online.target libvirtd.service wg-quick@wg0.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=vmhub
+Group=vmhub
+# accès à libvirt et à /dev/kvm
+SupplementaryGroups=libvirt kvm
+Environment=VMHUB_AGENT_DIR=/var/lib/vmhub-agent
+ExecStart=/opt/vmhub/venv/bin/vmhub-agent run
+Restart=on-failure
+RestartSec=3
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/vmhub-agent
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
