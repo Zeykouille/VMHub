@@ -61,7 +61,7 @@ flowchart TB
 | Serveur Oracle : Caddy (HTTPS) | Installé. Il sert déjà d'autres sites : le site VMHub sera ajouté comme un bloc séparé, sans toucher aux autres. |
 | Serveur Oracle : hub WireGuard `wg0` (10.10.0.1, port 51820/udp), routage limité à wg0 ↔ wg0 | Fait (30 nov.), aucun pair encore déclaré |
 | Serveur Oracle : port 51820/udp ouvert dans `iptables` (règles sauvegardées) | Fait (30 nov.) |
-| Serveur Oracle : port 51820/udp ouvert dans la **Security List Oracle** | **À faire dans la console Oracle** |
+| Serveur Oracle : port 51820/udp ouvert dans la **Security List Oracle** | Fait (30 nov.), vérifié : des paquets de test arrivent jusqu'au pare-feu de la VM |
 | Serveur Oracle : utilisateur système `vmhub` (`/opt/vmhub`, sans shell) | Fait (30 nov.) |
 | `node-01` (PC) | À faire (accès au PC nécessaire) |
 | `node-02` | À faire (après `node-01` et l'Agent) |
