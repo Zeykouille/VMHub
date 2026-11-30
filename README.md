@@ -65,13 +65,13 @@ vmgit push node-02 main                # envoi de la branche vers un autre hyper
 
 ## 2. Fonctionnalités
 
-Les fonctionnalités sont organisées en **trois niveaux**. Un niveau n'est commencé que lorsque le précédent fonctionne de bout en bout.
+Les fonctionnalités sont organisées en **trois niveaux**. Un niveau n'est commencé que lorsque le précédent fonctionne de bout en bout. Le projet est rendu le **dimanche 13 décembre 2026** : le niveau V3 n'est pas garanti (voir la [roadmap](docs/ROADMAP.md)).
 
 | Niveau | Objectif |
 |---|---|
 | **V1 — Socle** | Versioning de VM complet en ligne de commande, sur un hyperviseur. Indispensable. |
-| **V2 — Plateforme** | Server + Agents : gestion multi-hyperviseurs, interface web, collaboration |
-| **V3 — Bonus** | Fonctionnalités avancées si le temps le permet |
+| **V2 — Plateforme** | Server + Agents : gestion multi-hyperviseurs, interface web, échanges entre nœuds |
+| **V3 — Bonus** | Fonctionnalités avancées, seulement si V2 est terminée à temps |
 
 ### Module 1 — vmgit (cœur du versioning)
 
@@ -83,7 +83,7 @@ Les fonctionnalités sont organisées en **trois niveaux**. Un niveau n'est comm
 | `log --graph` | Historique des commits sous forme d'arbre | V1 |
 | `diff` | Fichiers ajoutés / modifiés / supprimés entre deux commits, diff texte des fichiers de configuration | V1 |
 | `tag` | Nom fixe sur un commit (`v1`, `avant-maj`…) | V1 |
-| `commit --with-ram` | Sauvegarde aussi la mémoire : la VM reprend exactement où elle en était | V2 |
+| `commit --with-ram` | Sauvegarde aussi la mémoire : la VM reprend exactement où elle en était | V3 |
 | `stash` | Met de côté les changements non commités | V3 |
 | `cherry-pick <fichier>` | Récupère un fichier précis depuis un autre commit | V3 |
 | `gc` / `squash` | Fusionne les chaînes de disques trop longues | V3 |
@@ -97,8 +97,8 @@ Les fonctionnalités sont organisées en **trois niveaux**. Un niveau n'est comm
 | Cycle de vie des VM | Créer, démarrer, arrêter, redémarrer, supprimer | V2 |
 | Modèles de VM | Création d'une VM en un clic depuis un modèle (Alpine, Debian) | V2 |
 | Console | Écran de la VM dans le navigateur (noVNC) | V2 |
-| Stockage | Pools et volumes libvirt : liste, création, occupation | V2 |
-| Réseaux | Réseaux virtuels libvirt : liste, création, démarrage / arrêt | V2 |
+| Stockage | Pools et volumes libvirt : liste, création, occupation | V3 |
+| Réseaux | Réseaux virtuels libvirt : liste, création, démarrage / arrêt | V3 |
 | Supervision | Graphiques en direct de la charge des nœuds et des VM, alertes simples | V2 |
 
 ### Module 3 — Remotes et multi-hyperviseur
@@ -114,16 +114,16 @@ Les fonctionnalités sont organisées en **trois niveaux**. Un niveau n'est comm
 
 | Fonctionnalité | Description | Niveau |
 |---|---|---|
-| Ouverture d'une PR | Propose une branche à intégrer dans `main` | V2 |
-| Relecture | Diff des fichiers, captures d'écran avant / après, statut de la CI | V2 |
-| Validation | Approbation réservée aux rôles autorisés, puis la branche devient `main` | V2 |
+| Ouverture d'une PR | Propose une branche à intégrer dans `main` | V3 |
+| Relecture | Diff des fichiers, captures d'écran avant / après, statut de la CI | V3 |
+| Validation | Approbation réservée aux rôles autorisés, puis la branche devient `main` | V3 |
 
 ### Module 5 — CI pour VM
 
 | Fonctionnalité | Description | Niveau |
 |---|---|---|
-| `.vmgit-ci.yml` | Tests lancés **dans la VM** à chaque commit (port ouvert, service actif, disque…) | V2 |
-| Statut sur le graphe | Commits affichés en vert / rouge | V2 |
+| `.vmgit-ci.yml` | Tests lancés **dans la VM** à chaque commit (port ouvert, service actif, disque…) | V3 |
+| Statut sur le graphe | Commits affichés en vert / rouge | V3 |
 | Tests de chaos | Latence réseau, disque ralenti, CPU bridé injectés pendant la CI | V3 |
 | `bisect` | Trouve automatiquement le commit qui a cassé la CI | V3 |
 | Hooks `pre-commit` | Ex. : refuse un commit si la VM contient des clés privées ou des secrets | V3 |
@@ -144,7 +144,7 @@ Les fonctionnalités sont organisées en **trois niveaux**. Un niveau n'est comm
 | Graphe des branches et commits mis à jour en direct | V2 |
 | Vignette (capture d'écran) sur chaque commit, comparaison avant / après | V2 |
 | Chronomètre de chaque `checkout` | V2 |
-| Pages de pull requests et de résultats de CI | V2 |
+| Pages de pull requests et de résultats de CI | V3 |
 
 ---
 
@@ -535,21 +535,24 @@ Exemple de journal *(illustratif)* :
 
 Planning détaillé : **[docs/ROADMAP.md](docs/ROADMAP.md)**. Suivi des tâches : [tableau GitHub Projects](https://github.com/users/Zeykouille/projects/1) et jalons des issues. Règles de travail : **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 
-- [ ] **M0 — Mise en place** : `node-01` (Ubuntu + KVM), serveur Oracle, WireGuard, squelette du projet, CI
-- [ ] **V1 — Socle** : `init`, `commit`, `branch`, `checkout`, `log`, `diff`, `tag`, rôles, audit, CLI
-- [ ] **V2 — Plateforme** : Server + Agent, enrôlement, tableau de bord, cycle de vie des VM, console, stockage, réseaux, supervision, `node-02`, remotes, `fork`, interface versions, pull requests, CI
-- [ ] **V3 — Bonus** : rewind, `bisect`, tests de chaos, hooks, `stash`, `cherry-pick`, `gc`, VM éphémères
+| Jalon | Dates | Contenu |
+|---|---|---|
+| **M0 — Mise en place** | 30 nov. → 1er déc. | `node-01` (Ubuntu + KVM), serveur Oracle, WireGuard, squelette du projet, CI |
+| **V1 — Socle** | 2 → 6 déc. | `init`, `commit`, `branch`, `checkout`, `log`, `diff`, `tag`, rôles, audit, CLI |
+| **V2 — Plateforme** | 7 → 10 déc. | Server + Agent, enrôlement, tableau de bord, cycle de vie des VM, modèles, console, supervision, `node-02`, graphe des versions, `push` / `pull` / `clone` / `fork` |
+| **Gel des fonctionnalités** | 11 déc. | Corrections, documentation et vidéo uniquement |
+| **Rendu final** | 11 → 13 déc. | README, bilan IA, vidéo |
+| **V3 — Bonus** | si avance | Stockage et réseaux, pull requests, CI de VM, `bisect`, `--with-ram` et rewind, hooks, chaos, `stash`, `cherry-pick`, `gc`, VM éphémères |
 
 ### Scénario de démonstration prévu
 
 1. Tableau de bord : deux nœuds, `node-02` ayant été créé par VMHub lui-même.
-2. L'enseignant crée une VM de TP depuis un modèle et la publie.
-3. Un étudiant la **forke**, la casse, puis revient en arrière en une seconde.
-4. Il corrige, **commite** : la **CI** passe au vert.
-5. Il ouvre une **pull request** : diff et captures d'écran, validation par l'enseignant.
-6. **Erreur volontaire** : un `checkout` avec des changements non commités est refusé et journalisé.
-7. Un commit casse le site : **bisect** trouve le coupable, puis **rewind**.
-8. **Push** de la branche de `node-01` vers `node-02`, et la VM démarre sur `node-02`.
+2. Création d'une VM de TP depuis un modèle, console dans le navigateur.
+3. Un étudiant la **forke**, la casse sur une branche, et `diff` montre les dégâts.
+4. `checkout main` : la VM est réparée en quelques secondes, le graphe et le chrono le montrent.
+5. **Erreur volontaire** : un `checkout` avec des changements non commités est refusé et journalisé ; un utilisateur « lecteur » qui tente de supprimer une VM est refusé.
+6. **Push** de la branche de `node-01` vers `node-02`, et la VM démarre sur `node-02`.
+7. *(si V3 réalisée)* pull request validée, CI verte, `bisect` qui trouve le commit coupable.
 
 ---
 
