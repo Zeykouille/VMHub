@@ -2,134 +2,182 @@
 
 ## Vue d'ensemble
 
+| Machine | Matériel | Rôle | KVM |
+|---|---|---|---|
+| **Serveur web** | VM Oracle Cloud, Ubuntu, **ARM64 (Ampere)**, IP publique | **VMHub Server** : interface web, API, base, audit. Point d'entrée HTTPS et hub WireGuard. | Non (pas de virtualisation imbriquée) |
+| **`node-01`** | PC physique, 32 Go de RAM, Ubuntu, x86_64 | Hyperviseur principal : **VMHub Agent** + libvirt + VM de démo | Oui, natif |
+| **`node-02`** | VM créée par VMHub sur `node-01` | Second hyperviseur : **VMHub Agent** + libvirt (démo multi-hyperviseur) | Oui, imbriqué |
+
 ```mermaid
-flowchart LR
-    subgraph Internet
-        PROF["Formateur<br/>(navigateur)"]
-        DEV["Membres du groupe"]
+flowchart TB
+    INTERNET(["Internet<br/>formateur · membres du groupe"])
+
+    subgraph ORACLE["Serveur web — VM Oracle Cloud — Ubuntu ARM64"]
+        direction TB
+        FW1["Pare-feu<br/>22/tcp · 443/tcp · 51820/udp"]
+        CADDY["Caddy — HTTPS"]
+        SERVER["VMHub Server<br/>127.0.0.1:8000"]
+        WG0["WireGuard wg0<br/>10.10.0.1"]
+        FW1 --> CADDY --> SERVER
+        SERVER --> WG0
     end
 
-    subgraph PUB["VM publique (Ubuntu, sans KVM)"]
-        CADDY["Caddy<br/>HTTPS · reverse proxy"]
-        WGH["WireGuard<br/>10.10.0.1"]
-        RUN["Runner GitHub Actions<br/>tests en émulation"]
-        REM["Remote vmgit<br/>stockage"]
+    subgraph HOME["Domicile — derrière la box, aucun port ouvert"]
+        subgraph PC["node-01 — PC physique — Ubuntu x86_64 — 32 Go"]
+            direction TB
+            WG1["WireGuard<br/>10.10.0.11"]
+            AG1["VMHub Agent<br/>10.10.0.11:8443"]
+            LV1["libvirt · KVM"]
+            DEMO1["VM de démo"]
+            WG1 --- AG1 --> LV1 --> DEMO1
+            subgraph NODE2["node-02 — VM imbriquée"]
+                direction TB
+                WG2["WireGuard<br/>10.10.0.12"]
+                AG2["VMHub Agent<br/>10.10.0.12:8443"]
+                LV2["libvirt · KVM imbriqué"]
+                DEMO2["VM de démo"]
+                WG2 --- AG2 --> LV2 --> DEMO2
+            end
+            LV1 --> NODE2
+        end
     end
 
-    subgraph LAB["PC du labo — Proxmox VE (32 Go)"]
-        HV1["hv1<br/>Ubuntu + libvirt + KVM imbriqué<br/>hyperviseur principal + VMHub"]
-        HV2["hv2<br/>Ubuntu + libvirt + KVM imbriqué<br/>second hyperviseur"]
-    end
+    MEMBRES["Postes des membres<br/>10.10.0.21 à .24"]
 
-    PROF -- "443" --> CADDY
-    DEV -- "WireGuard 51820/udp" --> WGH
-    CADDY -- tunnel --> HV1
-    WGH <-- "tunnel sortant<br/>(pas de port ouvert à la maison)" --> LAB
-    HV1 <-- "push / pull" --> HV2
-    HV1 <-- "push / pull" --> REM
+    INTERNET -- "HTTPS 443" --> FW1
+    WG1 == "tunnel sortant" ==> FW1
+    WG2 == "tunnel sortant" ==> FW1
+    MEMBRES -. "WireGuard (SSH, dev)" .-> FW1
+    AG1 -. "push / pull" .- AG2
 ```
 
 ## Pourquoi cette organisation
 
-- **VMHub cible libvirt.** Proxmox n'utilise pas libvirt (il a son propre gestionnaire QEMU), donc VMHub ne tourne pas directement sur Proxmox. Il tourne **dans** les VM `hv1` et `hv2`, qui sont de vrais hyperviseurs KVM + libvirt grâce à la **virtualisation imbriquée**.
-- **Proxmox sert uniquement à gérer le labo** : isoler les hyperviseurs, les sauvegarder, les réinitialiser si on casse tout. Il est déclaré comme composant réutilisé d'infrastructure, pas comme partie du projet.
-- **Deux hyperviseurs sur un seul PC** rendent la démo multi-hyperviseur (`push` / `pull`) réelle.
-- **La VM publique n'a pas KVM** (pas de virtualisation imbriquée chez l'hébergeur). Elle sert de point d'entrée, de remote, et de runner de CI avec de petites VM en émulation logicielle.
+- **VMHub suit un modèle Server / Agents**, comme vCenter avec ESXi ou oVirt : un serveur central qui décide, et un Agent sur chaque hyperviseur qui exécute. Ajouter un hyperviseur revient à installer un Agent.
+- **Le serveur n'a pas besoin de KVM.** Il ne fait tourner aucune VM. Une VM cloud ARM sans virtualisation imbriquée lui suffit.
+- **Pas de Proxmox sur le PC.** VMHub joue lui-même ce rôle. Le PC tourne sous Ubuntu avec libvirt installé directement, donc KVM est natif et plus rapide.
+- **`node-02` est créé avec VMHub** sur `node-01` : on utilise notre outil pour monter notre propre labo. Il permet une vraie démo multi-hyperviseur (`push` / `pull`, migration de VM) avec un seul PC.
+- **Le PC n'expose rien sur Internet.** C'est lui qui ouvre le tunnel WireGuard vers le serveur.
 
 ---
 
-## PC du labo : Proxmox VE
+## Serveur web : VM Oracle Cloud (ARM64)
+
+### Points d'attention liés à ARM
+
+- Le Server est en Python pur : il fonctionne sans modification sur ARM64.
+- Le Server **n'installe pas** libvirt, QEMU ni libguestfs : ces dépendances sont réservées aux Agents (`pip install -e ".[server]"` contre `".[agent]"`).
+- La CI GitHub Actions standard tourne sur x86_64 : les tests du Server doivent aussi passer sur ARM64 (vérification manuelle sur la VM, ou runner auto-hébergé).
+
+### Sécurisation
+
+- **SSH par clé uniquement** (`PasswordAuthentication no`, `PermitRootLogin no`)
+- **Pare-feu à deux niveaux** :
+  - les règles d'entrée de la *Security List* / du *Network Security Group* Oracle ;
+  - le pare-feu de la VM. Les images Ubuntu d'Oracle utilisent des règles `iptables` préconfigurées : **il faut y ouvrir 443/tcp et 51820/udp en plus de la console Oracle**, sinon les ports restent fermés.
+- Seuls `22/tcp`, `443/tcp` et `51820/udp` sont ouverts.
+- **fail2ban** sur SSH
+- **Caddy** pour le HTTPS automatique (Let's Encrypt). Le Server n'écoute que sur `127.0.0.1`.
+- Mises à jour de sécurité automatiques (`unattended-upgrades`)
+- Le Server tourne sous un **utilisateur dédié** sans droits `sudo`, via un service systemd.
+
+---
+
+## `node-01` : le PC physique
 
 ### Prérequis
 
-- Virtualisation activée dans le BIOS (Intel VT-x / AMD-V, et VT-d / IOMMU si disponible)
-- Disque dédié (Proxmox efface le disque d'installation)
+- Virtualisation activée dans le BIOS (Intel VT-x ou AMD-V)
+- Ubuntu Server ou Desktop 24.04 LTS, installé directement sur le PC
 
-### Répartition des ressources (32 Go)
+### Installation
 
-| Machine | RAM | vCPU | Disque | Rôle |
-|---|---|---|---|---|
-| Proxmox (hôte) | ~4 Go | — | — | Réservé au système |
-| `hv1` | 14 Go | 6 | 200 Go | Hyperviseur principal, VMHub, démo |
-| `hv2` | 8 Go | 4 | 100 Go | Second hyperviseur (push / pull) |
-| Marge | ~6 Go | — | — | Tests, VM temporaires |
+```bash
+sudo apt install qemu-kvm libvirt-daemon-system libvirt-dev \
+                 qemu-utils libguestfs-tools python3-guestfs python3-venv wireguard
+sudo usermod -aG libvirt,kvm "$USER"
+virt-host-validate qemu        # tout doit être PASS
+```
 
-### Activer la virtualisation imbriquée
-
-Sur l'hôte Proxmox :
+### Activer la virtualisation imbriquée (pour `node-02`)
 
 ```bash
 # Intel
 cat /sys/module/kvm_intel/parameters/nested     # doit afficher Y ou 1
-echo "options kvm-intel nested=Y" > /etc/modprobe.d/kvm-intel.conf
+echo "options kvm-intel nested=Y" | sudo tee /etc/modprobe.d/kvm-intel.conf
 
 # AMD
 cat /sys/module/kvm_amd/parameters/nested
-echo "options kvm-amd nested=1" > /etc/modprobe.d/kvm-amd.conf
+echo "options kvm-amd nested=1" | sudo tee /etc/modprobe.d/kvm-amd.conf
 ```
 
-Puis redémarrer l'hôte. Pour `hv1` et `hv2`, choisir le **type de CPU `host`** dans Proxmox.
+Puis redémarrer. VMHub crée `node-02` avec le mode CPU `host-passthrough`, ce qui lui donne accès à KVM.
 
-Vérification dans `hv1` :
+### Répartition de la mémoire (32 Go)
 
-```bash
-ls -l /dev/kvm                       # doit exister
-virt-host-validate qemu              # tout doit être PASS
-```
-
-### Installation de `hv1` et `hv2`
-
-```bash
-sudo apt install qemu-kvm libvirt-daemon-system libvirt-dev \
-                 qemu-utils libguestfs-tools python3-guestfs python3-venv
-sudo usermod -aG libvirt,kvm "$USER"
-```
-
-### Sauvegardes
-
-Faire un **snapshot Proxmox** de `hv1` et `hv2` avant chaque démo et avant chaque grosse expérimentation.
+| Usage | RAM |
+|---|---|
+| Système du PC | ~4 Go |
+| VM de démo sur `node-01` | ~12 Go |
+| `node-02` (et ses propres VM de démo) | 10 Go |
+| Marge (tests, VM temporaires, CI) | ~6 Go |
 
 ---
 
-## Liaison avec la VM publique : WireGuard
+## `node-02` : le second hyperviseur
 
-Le PC du labo est derrière la box : c'est **lui qui ouvre le tunnel vers la VM publique**. Il n'y a aucun port à ouvrir à la maison.
+- VM Ubuntu Server créée **par VMHub** depuis un modèle, avec 4 vCPU, 10 Go de RAM et 100 Go de disque.
+- Même installation que `node-01`, puis installation et enrôlement de son Agent.
+- **Avant chaque démo**, faire un `vmgit commit` de `node-02` lui-même : on peut le remettre à zéro en une commande.
+
+---
+
+## Réseau : WireGuard
+
+Le serveur Oracle est le **hub**. Les nœuds et les membres du groupe s'y connectent.
 
 | Pair | Adresse VPN |
 |---|---|
-| VM publique (serveur) | `10.10.0.1` |
-| `hv1` | `10.10.0.11` |
-| `hv2` | `10.10.0.12` |
+| Serveur Oracle (hub) | `10.10.0.1` |
+| `node-01` | `10.10.0.11` |
+| `node-02` | `10.10.0.12` |
 | Membres du groupe | `10.10.0.21` à `10.10.0.24` |
 
-Exemple côté `hv1` (`/etc/wireguard/wg0.conf`, **jamais versionné**) :
+Côté serveur, activer le routage entre pairs (`net.ipv4.ip_forward=1`) pour que `node-01` et `node-02` puissent se joindre pour le `push` / `pull`.
+
+Exemple côté `node-01` (`/etc/wireguard/wg0.conf`, **jamais versionné**) :
 
 ```ini
 [Interface]
 Address    = 10.10.0.11/24
-PrivateKey = <clé privée de hv1>
+PrivateKey = <clé privée de node-01>
 
 [Peer]
-PublicKey           = <clé publique de la VM publique>
-Endpoint            = <adresse publique de la VM>:51820
+PublicKey           = <clé publique du serveur>
+Endpoint            = <adresse publique du serveur>:51820
 AllowedIPs          = 10.10.0.0/24
 PersistentKeepalive = 25
 ```
 
-Un modèle sans secrets sera fourni dans `config/wireguard/*.conf.example`.
+Des modèles sans secrets sont fournis dans `config/wireguard/*.conf.example`.
+
+### Flux autorisés
+
+| Source | Destination | Port | Usage |
+|---|---|---|---|
+| Internet | Serveur | 443/tcp | Interface web et API (HTTPS) |
+| Internet | Serveur | 51820/udp | WireGuard |
+| Membres (clé SSH) | Serveur | 22/tcp | Administration |
+| Serveur (10.10.0.1) | Agents | 8443/tcp | Ordres Server → Agent (mTLS) |
+| `node-01` ↔ `node-02` | Agents | 8443/tcp | `push` / `pull` de couches qcow2 |
+| Membres (10.10.0.2x) | Nœuds | 22/tcp | Développement et tests |
+
+Tout le reste est refusé. Les Agents n'écoutent **que** sur leur adresse WireGuard. libvirt et VNC n'écoutent que localement.
 
 ---
 
-## VM publique : sécurisation
+## Sauvegardes et remise à zéro
 
-- **SSH par clé uniquement** (`PasswordAuthentication no`, `PermitRootLogin no`)
-- **Pare-feu (ufw)** : seuls `22/tcp`, `443/tcp` et `51820/udp` sont ouverts
-- **fail2ban** sur SSH
-- **Caddy** pour le HTTPS automatique (certificat Let's Encrypt) vers l'interface web de `hv1`
-- **Jamais** de libvirt, VNC ou API exposés directement sur Internet : tout passe par WireGuard ou par Caddy avec authentification
-- Mises à jour de sécurité automatiques (`unattended-upgrades`)
-
-### Runner GitHub Actions auto-hébergé
-
-- Installé sous un utilisateur dédié, sans `sudo`
-- Utilisé uniquement parce que le dépôt est **privé** : un runner auto-hébergé sur un dépôt public permettrait à n'importe qui d'exécuter du code via une pull request
+- `node-02` est versionné par VMHub lui-même : remise à zéro avec `vmgit checkout`.
+- Les VM de démo sont versionnées avec un tag `demo-propre` posé avant chaque tournage.
+- La base SQLite du Server est sauvegardée chaque nuit (copie chiffrée hors du dépôt).

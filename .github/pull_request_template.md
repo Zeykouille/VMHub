@@ -6,7 +6,7 @@ Closes #
 
 ## Comment tester
 
-<!-- Commandes à lancer pour vérifier, sur quelle machine (hv1, hv2, locale). -->
+<!-- Commandes à lancer pour vérifier, sur quelle machine (node-01, node-02, locale). -->
 
 ```bash
 
@@ -14,7 +14,7 @@ Closes #
 
 ## Checklist (définition de « terminé »)
 
-- [ ] Testé sur une vraie VM (hv1)
+- [ ] Testé sur une vraie VM (node-01)
 - [ ] Erreurs gérées avec un message clair
 - [ ] Action écrite dans le journal d'audit (si elle modifie une VM)
 - [ ] Permissions vérifiées (si l'action est sensible)

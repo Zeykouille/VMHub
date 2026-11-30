@@ -23,13 +23,14 @@ gantt
 
 **Objectif :** tout le monde peut coder, tester et accéder à l'infrastructure.
 
-- Proxmox installé sur le PC du labo, VM `hv1` et `hv2` avec KVM imbriqué
-- Tunnel WireGuard entre la VM publique et le labo, VM publique sécurisée
+- `node-01` : Ubuntu + KVM + libvirt installés directement sur le PC (32 Go), virtualisation imbriquée activée
+- Serveur Oracle Cloud (ARM64) sécurisé, Caddy en place
+- Tunnel WireGuard entre le serveur, `node-01` et les postes des membres
 - Squelette Python : `pip install -e .` puis `vmgit --help` fonctionne
 - CI GitHub Actions (lint + tests unitaires)
 - Image de VM de test Alpine
 
-**Démo de fin de jalon :** chaque membre se connecte à `hv1` via WireGuard et lance `vmgit --help`.
+**Démo de fin de jalon :** chaque membre se connecte à `node-01` via WireGuard et lance `vmgit --help`.
 
 ---
 
@@ -48,16 +49,18 @@ gantt
 
 ## V2 — Plateforme *(semaines 4 à 5)*
 
-**Objectif :** VMHub devient un « GitHub pour VM ».
+**Objectif :** VMHub devient une plateforme multi-hyperviseurs « à la Proxmox », avec le versioning en plus.
 
-- API REST + authentification
-- Interface web : graphe en direct, écran de la VM (noVNC), vignettes, chrono
-- `commit --with-ram`
-- `remote`, `push`, `pull`, `clone`, `fork` entre `hv1` et `hv2`
-- Pull requests de VM
-- CI de VM (`.vmgit-ci.yml`)
+Dans cet ordre :
 
-**Démo de fin de jalon :** scénario complet « enseignant / étudiant » : fork, commit, CI verte, pull request validée, push vers `hv2`.
+1. **Server + Agent** : API Agent, enrôlement par jeton, mTLS, API REST du Server, authentification
+2. **Gestion de la plateforme** : tableau de bord des nœuds, cycle de vie des VM, modèles, console (noVNC), stockage, réseaux, supervision
+3. **`node-02`** créé par VMHub sur `node-01`, puis enrôlé
+4. **Versioning dans l'interface** : graphe en direct, vignettes, chrono, `commit --with-ram`
+5. **Multi-hyperviseur** : `remote`, `push`, `pull`, `clone`, `fork` entre `node-01` et `node-02`
+6. **Collaboration** : pull requests de VM, CI de VM (`.vmgit-ci.yml`)
+
+**Démo de fin de jalon :** tableau de bord avec deux nœuds, puis scénario complet « enseignant / étudiant » : VM créée depuis un modèle, fork, commit, CI verte, pull request validée, push vers `node-02`.
 
 ---
 

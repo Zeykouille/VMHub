@@ -15,7 +15,7 @@ labels: ["bug"]
 
 ## Environnement
 
-- Machine : <!-- hv1, hv2, VM publique, locale -->
+- Machine : <!-- node-01, node-02, serveur Oracle, locale -->
 - Commit / branche :
 
 ## Journal
