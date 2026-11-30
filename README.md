@@ -145,7 +145,8 @@ flowchart TB
         VNC["noVNC + websockify"]
     end
 
-    DB[("SQLite<br/>métadonnées")]
+    REPO[("Dépôt .vmgit/<br/>HEAD · refs · objects")]
+    DB[("SQLite<br/>utilisateurs · rôles · PR")]
     LOG[("Journal d'audit<br/>JSON Lines")]
     KVM["KVM / QEMU"]
     H2["Hyperviseur distant"]
@@ -155,7 +156,9 @@ flowchart TB
     WEB -.-> VNC
     API --> VCS & DIFF & REM & CI & PR
     API --> LOG
-    VCS --> DB
+    API --> DB
+    PR --> DB
+    VCS --> REPO
     VCS --> LV & QI
     DIFF --> GFS
     CI --> LV
@@ -164,9 +167,67 @@ flowchart TB
     VNC --> KVM
 ```
 
+**Un seul cœur, deux interfaces :** la CLI `vmgit` et l'API web appellent la même bibliothèque Python `vmhub`. La logique n'est codée qu'à un seul endroit.
+
+```
+vmgit (CLI)  ─┐
+              ├──> bibliothèque vmhub (cœur)  ──> libvirt / qemu-img / libguestfs
+API web  ─────┘
+```
+
+### Où sont stockées les données
+
+| Donnée | Stockage | Pourquoi |
+|---|---|---|
+| Commits, branches, tags, `HEAD`, remotes | Dépôt `.vmgit/` (fichiers, comme `.git/`) | Simple, lisible avec `cat`, facile à copier vers un remote |
+| Disques figés de chaque commit | `.vmgit/objects/` (fichiers qcow2) | Ce sont les « objets » du dépôt |
+| Utilisateurs, rôles, pull requests, résultats de CI | SQLite | Données relationnelles de la plateforme |
+| Journal d'audit | `logs/audit.jsonl` (JSON Lines) | Ajout seul, facile à lire et à filtrer |
+
 ---
 
 ## 4. Fonctionnement technique
+
+### La commande `vmgit`
+
+`vmgit` est **un vrai exécutable avec des sous-commandes, comme `git`**. Il est déclaré dans `pyproject.toml` et installé dans le `PATH` par `pip install` :
+
+```toml
+[project.scripts]
+vmgit = "vmhub.cli:app"
+```
+
+Les sous-commandes sont écrites avec Typer : une fonction par commande, et l'aide `--help` est générée automatiquement.
+
+**Sous-commandes externes, comme Git :** si un exécutable `vmgit-<nom>` est présent dans le `PATH`, `vmgit <nom>` le lance automatiquement. Un module peut ainsi être développé et livré comme une commande séparée.
+
+### Le dépôt `.vmgit/` : le modèle de données de Git
+
+Chaque VM versionnée possède un dépôt `.vmgit/`, organisé comme `.git/` :
+
+```
+/var/lib/vmhub/debian-lab/.vmgit/
+├── HEAD                    → ref: refs/heads/main
+├── config                  → remotes, options
+├── refs/
+│   ├── heads/
+│   │   ├── main            → a3f2c1…   (identifiant du commit)
+│   │   └── test-nginx      → 9b7e04…
+│   └── tags/
+│       └── v1              → 5d81aa…
+├── commits/
+│   └── a3f2c1….json        → parent(s), auteur, date, message, objet disque
+├── objects/
+│   ├── a3f2c1….qcow2       → disque figé du commit (lecture seule)
+│   └── 9b7e04….qcow2
+└── worktree/
+    └── main.qcow2          → disque actif de la branche courante
+```
+
+- **Chaque commit est identifié par un hash** (SHA-256 de ses métadonnées : parent, auteur, date, message, empreinte du disque).
+- **Une branche n'est qu'un fichier qui contient un hash.** Créer une branche coûte presque rien.
+- **`HEAD` indique la branche courante**, exactement comme dans Git.
+- Les fichiers d'objets sont en lecture seule : un commit n'est jamais modifié après sa création.
 
 ### Commits et branches : les chaînes qcow2
 
@@ -187,7 +248,7 @@ base.qcow2 ← c1.qcow2 ← c2.qcow2 ← [tête active de main]
 | `fork` | Nouvelle VM libvirt dont le disque s'appuie sur un commit existant. |
 | `gc` | Fusion des couches intermédiaires (`qemu-img commit` / `rebase`). |
 
-La logique de branches n'existe pas dans libvirt : **elle est entièrement implémentée par VMHub**. Les métadonnées (arbre des commits, branches, tags, auteurs) sont stockées dans SQLite.
+La logique de branches n'existe pas dans libvirt : **elle est entièrement implémentée par VMHub**. L'arbre des commits, les branches et les tags sont stockés dans le dépôt `.vmgit/` décrit plus haut.
 
 ### Diff du contenu des VM
 
@@ -218,6 +279,8 @@ Comme Git, `push` n'envoie que les couches (commits) que le remote ne possède p
 | noVNC + websockify | ♻️ Réutilisé | Affichage de l'écran des VM dans le navigateur |
 | FastAPI, Typer, SQLite | ♻️ Réutilisé | Frameworks et stockage |
 | Moteur de versions (commits, branches, checkout, gc) | 🛠️ Développé | Cœur du projet |
+| Format de dépôt `.vmgit/` (HEAD, refs, commits, objects) | 🛠️ Développé | Modèle de données inspiré de Git |
+| Exécutable `vmgit` et sous-commandes externes `vmgit-*` | 🛠️ Développé | Interface en ligne de commande |
 | Moteur de diff de systèmes de fichiers | 🛠️ Développé | Comparaison du contenu des VM |
 | Remotes (push / pull / clone / fork) | 🛠️ Développé | Multi-hyperviseur |
 | Pull requests, CI, chaos, bisect, hooks | 🛠️ Développé | Collaboration et qualité |
@@ -257,6 +320,8 @@ cd VMHub
 python3 -m venv .venv --system-site-packages   # pour accéder à guestfs
 source .venv/bin/activate
 pip install -e .
+
+vmgit --help                                    # la commande est disponible partout
 ```
 
 ### Configuration
@@ -267,7 +332,36 @@ La configuration se trouve dans `config/vmhub.example.toml`, à copier en `confi
 
 ## 7. Utilisation
 
-> *(à venir — exemples détaillés de la CLI, de l'API et de l'interface web)*
+### Aide de la CLI *(cible)*
+
+```
+$ vmgit --help
+usage: vmgit <commande> [options]
+
+Commandes de base
+   init        Met une VM sous contrôle de version
+   commit      Enregistre l'état de la VM
+   branch      Liste, crée ou supprime des branches
+   checkout    Bascule la VM sur une branche ou un commit
+   log         Affiche l'historique
+   diff        Compare le contenu de deux commits
+   tag         Pose un nom sur un commit
+
+Collaboration
+   remote      Gère les hyperviseurs distants
+   push        Envoie une branche vers un remote
+   pull        Récupère une branche depuis un remote
+   clone       Copie une VM versionnée depuis un remote
+   fork        Crée un clone instantané d'une VM
+
+Qualité et temps
+   ci          Lance les tests de la VM
+   bisect      Trouve le commit qui a cassé la CI
+   rewind      Revient à un instant passé
+   run         Lance une VM éphémère depuis un commit
+```
+
+> *(à venir — exemples détaillés de l'API et de l'interface web)*
 
 ---
 
