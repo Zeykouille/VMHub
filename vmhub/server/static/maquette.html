@@ -443,11 +443,12 @@ function netTable(list) {
 function viewVM(name, cur) {
   const v = vm(name), r = state.repo[name], head = r ? r.head : "main";
   let h = `<div class="page-head"><h1>${esc(name)}</h1><span class="State ${v.status}">${ic(v.status === "on" ? "play" : "stop")}${v.status === "on" ? "En marche" : "Arrêtée"}</span>
-    <span class="ref">${ic("branch")}${head}</span>${v.dirty ? '<span class="Label attention">changements non commités</span>' : ""}</div>
+    <span class="ref">${ic("branch")}${head || "HEAD détaché"}</span>${v.dirty ? '<span class="Label attention">changements non commités</span>' : ""}${v.real ? '<span class="Label accent">dépôt réel</span>' : ""}</div>
   <div class="sub">${v.node} · ${v.os} · ${v.ip}</div>
   <div class="toolbar">
     <div class="btn-group"><button class="btn" data-act="start" ${v.status === "on" ? "disabled" : ""}>${ic("play")}Démarrer</button><button class="btn" data-act="stop" ${v.status === "off" ? "disabled" : ""}>${ic("stop")}Arrêter</button><button class="btn" data-act="reboot" ${v.status === "off" ? "disabled" : ""}>${ic("reboot")}Redémarrer</button></div>
     <button class="btn" data-act="fork">${ic("fork")}Fork</button><button class="btn" data-act="push">${ic("upload")}Push</button>
+    ${v.real && v.hypervisor === "simulation" ? `<button class="btn" data-act="simwrite" title="Écrit 1 Mo dans le disque, comme le ferait la VM">${ic("pulse")}Simuler une écriture</button>` : ""}
     <button class="btn primary" data-act="commit">${ic("commit")}Commit</button>
     <div class="spacer"></div><button class="btn danger" data-act="delete">${ic("trash")}Supprimer</button>
   </div>`;
@@ -465,6 +466,8 @@ function viewVM(name, cur) {
     h += `<table class="tbl"><tbody><tr><th style="width:200px;font-size:14px">Processeur</th><td>${v.cpu} vCPU (host-passthrough)</td></tr><tr><th style="font-size:14px">Mémoire</th><td>${v.ram} Go</td></tr>
       <tr><th style="font-size:14px">Disque</th><td><span class="mono">.vmgit/worktree/${head}.qcow2</span> · chaîne de ${r ? 4 : 1} couche(s) · ${v.disk} Go</td></tr>
       <tr><th style="font-size:14px">Réseau</th><td>virtio · réseau « default » (NAT)</td></tr><tr><th style="font-size:14px">Console</th><td>VNC sur 127.0.0.1 uniquement</td></tr><tr><th style="font-size:14px">Agent invité</th><td>qemu-guest-agent actif</td></tr></tbody></table>`;
+  } else if (v.real) {
+    h += `<div id="real-audit" data-rvm="${esc(name)}" class="Box Box-body muted">Chargement du journal d'audit de la VM…</div>`;
   } else {
     const rows = state.tasks.filter((x) => x.target === name);
     h += rows.length ? `<div class="Box">${rows.map(taskRow).join("")}</div>` : '<div class="Box Box-body muted">Aucune action sur cette VM depuis l\'ouverture de la maquette.</div>';
@@ -497,17 +500,17 @@ function viewVersions(name) {
   }
   for (const c of rows) svg += `<circle cx="${24 + c.lane * 18}" cy="${c.row * RH + RH / 2}" r="5" fill="var(--bg)" stroke="${colors[c.lane % 3]}" stroke-width="2"/>`;
 
-  const branchMenu = `<div class="select-menu"><button class="btn" data-act="menu">${ic("branch")}<b>${repo.head}</b>${ic("chev")}</button>
+  const branchMenu = `<div class="select-menu"><button class="btn" data-act="menu">${ic("branch")}<b>${repo.head || "HEAD détaché"}</b>${ic("chev")}</button>
     <div class="menu ${state.menu ? "open" : ""}"><div class="mh">Changer de branche</div>${Object.keys(repo.branches).map((b) => `<div class="mi" data-act="checkout" data-rev="${b}"><span class="chk">${b === repo.head ? ic("check") : ""}</span>${b}</div>`).join("")}
     <div class="mh">Tags</div>${Object.keys(repo.tags).map((t) => `<div class="mi" data-act="checkout" data-rev="${t}"><span class="chk"></span>${ic("tag")}${t}</div>`).join("")}</div></div>`;
   const warn = vm(name).dirty ? `<div class="flash warn">${ic("warn")}<div><b>Changements non commités.</b> La VM a été modifiée depuis le dernier commit. Un checkout sera refusé tant qu'ils ne sont pas commités, ou forcés par un admin.</div></div>` : "";
 
-  let list = `<div class="day">${ic("commit")}Commits du 30 novembre 2026</div><div class="Box commits"><svg width="${W}" height="${rows.length * RH}" style="position:absolute;left:0;top:0;pointer-events:none">${svg}</svg>`;
+  let list = `<div class="day">${ic("commit")}${repo.real ? "Historique réel du dépôt .vmgit/" : "Commits du 30 novembre 2026"}</div><div class="Box commits"><svg width="${W}" height="${rows.length * RH}" style="position:absolute;left:0;top:0;pointer-events:none">${svg}</svg>`;
   for (const c of rows) {
     list += `<div class="Box-row click commit-row ${state.selCommit === c.id ? "sel" : ""}" data-commit="${c.id}"><div class="g"></div>
       <div class="meta"><div class="msg">${refsOf(repo, c.id)}${esc(c.msg)}</div><div class="by">${av(c.author, true)}<b>${c.author}</b> a commité à ${c.date}</div></div>
-      <div class="thumb" title="Capture d'écran au moment du commit">${[7, 13, 19, 25].map((y, k) => `<i style="top:${y}px;right:${10 + k * 7}px"></i>`).join("")}</div>
-      <span class="${c.ci === "ok" ? "ci-ok" : "ci-err"}" title="CI ${c.ci === "ok" ? "réussie" : "en échec"}">${ic(c.ci === "ok" ? "check" : "x")}</span>
+      ${repo.real ? "" : `<div class="thumb" title="Capture d'écran au moment du commit">${[7, 13, 19, 25].map((y, k) => `<i style="top:${y}px;right:${10 + k * 7}px"></i>`).join("")}</div>`}
+      ${c.ci ? `<span class="${c.ci === "ok" ? "ci-ok" : "ci-err"}" title="CI ${c.ci === "ok" ? "réussie" : "en échec"}">${ic(c.ci === "ok" ? "check" : "x")}</span>` : ""}
       <span class="btn sm sha">${c.id.slice(0, 7)}</span></div>`;
   }
   list += "</div>";
@@ -518,10 +521,11 @@ function viewVersions(name) {
     side = `<div class="Box"><div class="Box-header" style="flex-wrap:wrap"><b style="flex:1">${esc(c.msg)}</b><span class="sha muted">${c.id}</span></div>
       <div class="Box-body"><div class="by" style="display:flex;gap:6px;align-items:center;font-size:12px" class="muted">${av(c.author, true)}<b>${c.author}</b><span class="muted">a commité à ${c.date} · parent <span class="sha">${(c.parents[0] || "aucun").slice(0, 7)}</span></span></div>
       <div class="toolbar" style="margin-bottom:0"><button class="btn sm" data-act="checkout" data-rev="${c.id}">Checkout de ce commit</button><button class="btn sm" data-act="tag" data-rev="${c.id}">${ic("tag")}Poser un tag</button></div>
-      ${layersFor(repo, c.id)}${diffFor(c.id)}</div></div>`;
+      ${repo.real ? `<div id="real-layers" data-rvm="${esc(name)}" data-id="${c.id}" class="layers muted" style="font-size:12px">Chargement de la chaîne qcow2…</div>
+        <div class="flash warn" style="margin:16px 0 0">${ic("warn")}<div>Le diff des fichiers de la VM utilise libguestfs sur un nœud KVM : il arrive avec l'issue #15.</div></div>` : layersFor(repo, c.id) + diffFor(c.id)}</div></div>`;
   } else {
     side = `<div class="Box Box-body"><h2 style="font-size:14px;margin-bottom:8px">Sélectionnez un commit</h2><p class="muted" style="margin:0">Cliquez sur un commit pour voir les fichiers modifiés <b>dans la VM</b> par rapport à son parent, calculés par libguestfs sans démarrer la VM.</p>
-      <div class="toolbar" style="margin-bottom:0"><button class="btn sm" data-act="compare">${ic("diff")}Comparer main…test-maj</button></div><p class="muted" style="font-size:12px;margin:8px 0 0">Dernier checkout : <span class="chip" id="lastco">—</span></p></div>`;
+      ${repo.real ? "" : `<div class="toolbar" style="margin-bottom:0"><button class="btn sm" data-act="compare">${ic("diff")}Comparer main…test-maj</button></div>`}<p class="muted" style="font-size:12px;margin:8px 0 0">Dernier checkout : <span class="chip" id="lastco">—</span></p></div>`;
   }
   return `${warn}<div class="toolbar">${branchMenu}<span class="muted">${ic("branch")} ${Object.keys(repo.branches).length} branches · ${ic("tag")} ${Object.keys(repo.tags).length} tags</span><div class="spacer"></div><button class="btn" data-act="branch">${ic("plus")}Nouvelle branche</button></div>
     <div class="versions"><div>${list}</div><div>${side}</div></div>`;
@@ -539,7 +543,7 @@ function viewBranches(name) {
   return `<div class="toolbar"><div class="spacer"></div><button class="btn primary" data-act="branch">${ic("plus")}Nouvelle branche</button></div><div class="Box"><div class="Box-header"><b>Branches</b></div>${Object.entries(repo.branches).map(([b, id]) => {
     const c = repo.commits.find((x) => x.id === id);
     return `<div class="Box-row">${ic("branch")}<div style="flex:1"><span class="ref ${b === repo.head ? "head" : ""}">${b}</span>${b === repo.head ? '<span class="Label">courante</span>' : ""}<div class="muted" style="font-size:12px;margin-top:2px">Dernier commit « ${esc(c.msg)} » par ${c.author} à ${c.date}</div></div>
-      <span class="${c.ci === "ok" ? "ci-ok" : "ci-err"}">${ic(c.ci === "ok" ? "check" : "x")}</span><button class="btn sm" data-act="checkout" data-rev="${b}" ${b === repo.head ? "disabled" : ""}>Checkout</button></div>`;
+      ${c.ci ? `<span class="${c.ci === "ok" ? "ci-ok" : "ci-err"}">${ic(c.ci === "ok" ? "check" : "x")}</span>` : ""}<button class="btn sm" data-act="checkout" data-rev="${b}" ${b === repo.head ? "disabled" : ""}>Checkout</button></div>`;
   }).join("")}</div>`;
 }
 function diffFor(id) {
@@ -559,6 +563,97 @@ function diffFor(id) {
   }).join("");
 }
 
+// ------------------------------------------------------------------ données réelles (API du Server)
+const REAL = { on: false, node: null };
+const fmtDate = (iso) => new Date(iso).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "");
+const fmtSize = (b) => b == null ? "?" : b > 1e9 ? (b / 1e9).toFixed(1).replace(".", ",") + " Go" : b > 1e6 ? Math.round(b / 1e6) + " Mo" : Math.max(1, Math.round(b / 1e3)) + " Ko";
+async function api(method, path, body) {
+  const r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined, credentials: "same-origin" });
+  if (r.status === 401) { location.href = "/login"; throw new Error("session expirée"); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error((data.error && data.error.message) || `erreur ${r.status}`); e.status = r.status; e.code = data.error && data.error.code; throw e; }
+  return data;
+}
+async function refreshReal(name) {
+  const d = await api("GET", `/api/vms/${encodeURIComponent(name)}`);
+  state.repo[name] = {
+    real: true, head: d.branch, branches: d.branches, tags: d.tags,
+    commits: d.commits.map((c) => ({ id: c.id, msg: c.message.split("\n")[0], author: c.author, date: fmtDate(c.timestamp), parents: c.parents, ci: null })),
+  };
+  let v = vm(name);
+  if (!v) { v = { name, node: d.node, cpu: 1, ram: 1, disk: "?", ip: "—", real: true }; state.vms.push(v); }
+  Object.assign(v, { status: d.running ? "on" : "off", dirty: d.dirty, hypervisor: d.hypervisor, os: d.hypervisor === "simulation" ? "Disques qcow2 réels · hyperviseur simulé" : "KVM / libvirt" });
+}
+async function loadReal() {
+  try {
+    const d = await api("GET", "/api/vms");
+    if (!d.vms.length) return;
+    REAL.on = true; REAL.node = d.node;
+    state.nodes[d.node] = { label: "Serveur Oracle · dépôts .vmgit réels (hyperviseur simulé)", ip: "127.0.0.1", cpu: 4, cores: 4, ram: [1.2, 24], disk: [6, 193] };
+    for (const v of d.vms) await refreshReal(v.name);
+    state.sel = { type: "vm", name: d.vms[0].name }; state.tab.vm = "Versions"; render();
+    toast(`${d.vms.length} VM versionnée(s) chargée(s) depuis le serveur.`);
+  } catch (e) { toast("Données réelles indisponibles : " + e.message, true); }
+}
+async function hydrate() {
+  const lay = $("#real-layers");
+  if (lay) {
+    try {
+      const d = await api("GET", `/api/vms/${encodeURIComponent(lay.dataset.rvm)}/commits/${lay.dataset.id}/layers`);
+      lay.classList.remove("muted");
+      lay.innerHTML = `<div class="muted" style="font-size:12px">Chaîne de disques qcow2 réelle · ${d.layers.length} couche(s)</div>` +
+        d.layers.map((c, i) => `<div class="layer ${i === 0 ? "top" : ""}" style="margin-left:${i * 10}px"><span class="sha">${c.id.slice(0, 7)}</span>${esc(c.message.split("\n")[0])}<span class="sz">${fmtSize(c.size)}</span></div>`).join("");
+    } catch (e) { lay.textContent = "Chaîne indisponible : " + e.message; }
+  }
+  const au = $("#real-audit");
+  if (au) {
+    try {
+      const d = await api("GET", `/api/vms/${encodeURIComponent(au.dataset.rvm)}/audit`);
+      au.className = "Box";
+      au.innerHTML = d.entries.length ? d.entries.map((x) => taskRow({ t: fmtDate(x.ts), user: x.user || "système", node: REAL.node, target: x.vm || "", action: [x.action, x.target, x.commit, x.branch, x.tag].filter(Boolean).join(" "), result: x.result === "ok" ? "OK" : `${x.result === "refusé" ? "Refusé" : "Erreur"} : ${x.reason || ""}`, ms: x.duration_ms != null ? (x.duration_ms / 1000).toFixed(2).replace(".", ",") + " s" : "—" })).join("") : '<div class="Box-row muted">Aucune entrée.</div>';
+    } catch (e) { au.textContent = "Journal indisponible : " + e.message; }
+  }
+}
+async function realAct(a, v, el) {
+  const name = v.name, url = `/api/vms/${encodeURIComponent(name)}`, t0 = performance.now();
+  const done = async (action, msg) => {
+    await refreshReal(name); log(v.node, name, action, "OK", ((performance.now() - t0) / 1000).toFixed(2).replace(".", ",") + " s"); toast(msg); render();
+  };
+  const fail = (action, e) => { log(v.node, name, action, (e.status === 403 ? "Refusé : " : e.status === 409 ? "Refusé : " : "Erreur : ") + e.message, "—"); toast(e.message, true); render(); };
+  if (a === "simwrite") {
+    try { await api("POST", `${url}/simulate-write`); await done("écriture simulée dans le disque", "1 Mo écrit dans le disque actif : la VM a maintenant des changements non commités."); } catch (e) { fail("écriture simulée", e); }
+  } else if (a === "commit") {
+    dialog(`Commit de ${esc(name)}`, `<div class="field"><label>Message</label><input class="input" id="m-msg" value="Mise à jour de la configuration"></div><p class="muted" style="margin:0;font-size:12px">Commit à froid : la VM doit être arrêtée (le commit à chaud arrive avec l'issue #10).</p>`,
+      `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Commiter</button>`);
+    $("#m-ok").onclick = async () => { closeDialog(); try { const r = await api("POST", `${url}/commit`, { message: $("#m-msg").value }); await done(`commit ${r.commit.slice(0, 7)}`, `Commit ${r.commit.slice(0, 7)} créé : le disque actif est figé en lecture seule.`); } catch (e) { fail("commit", e); } };
+  } else if (a === "checkout") {
+    const rev = el.dataset.rev;
+    const go = async (force) => {
+      try { const r = await api("POST", `${url}/checkout`, { rev, force }); await done(`checkout ${rev.length > 20 ? rev.slice(0, 7) : rev}${force ? " --force" : ""}`, `${name} est maintenant sur ${r.branch || "HEAD détaché"} (${(r.duration_ms / 1000).toFixed(2).replace(".", ",")} s).`); const lc = $("#lastco"); if (lc) lc.textContent = `${r.branch || rev.slice(0, 7)} en ${(r.duration_ms / 1000).toFixed(2).replace(".", ",")} s`; }
+      catch (e) {
+        if (e.status === 409 && !force && /non commités/.test(e.message)) {
+          log(v.node, name, `checkout ${rev}`, "Refusé : changements non commités", "—"); render();
+          dialog("Checkout refusé", `<div class="flash warn" style="margin:0">${ic("warn")}<div>${esc(e.message)}</div></div><p class="muted" style="margin:12px 0 0">Réponse réelle du serveur. Forcer est réservé aux admins.</p>`,
+            `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn" id="m-commit">Commiter d'abord</button><button class="btn danger" id="m-force">Forcer</button>`);
+          $("#m-commit").onclick = () => { closeDialog(); realAct("commit", v); };
+          $("#m-force").onclick = () => { closeDialog(); go(true); };
+        } else fail(`checkout ${rev}${force ? " --force" : ""}`, e);
+      }
+    };
+    go(false);
+  } else if (a === "branch") {
+    const r = state.repo[name];
+    dialog("Nouvelle branche", `<div class="field"><label>Nom de la branche</label><input class="input" id="m-b" value="essai-${Math.floor(Math.random() * 90 + 10)}"></div><p class="muted" style="margin:0;font-size:12px">Depuis ${r.head || "HEAD"} : un nouveau disque actif est créé pour la branche.</p>`,
+      `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Créer la branche</button>`);
+    $("#m-ok").onclick = async () => { const b = $("#m-b").value.trim(); closeDialog(); try { await api("POST", `${url}/branches`, { name: b, start: "HEAD" }); await done(`branche ${b}`, `Branche ${b} créée.`); } catch (e) { fail(`branche ${b}`, e); } };
+  } else if (a === "tag") {
+    const r = state.repo[name], t = "v" + (Object.keys(r.tags).length + 1);
+    try { await api("POST", `${url}/tags`, { name: t, start: el.dataset.rev }); await done(`tag ${t}`, `Tag ${t} posé.`); } catch (e) { fail(`tag ${t}`, e); }
+  } else {
+    toast("Sur un dépôt réel, cette action arrive avec les Agents (issues #41 et #44).", true);
+  }
+}
+
 // ------------------------------------------------------------------ actions
 function act(a, el) {
   const s = state.sel, v = s.type === "vm" ? vm(s.name) : null, node = v ? v.node : s.name || "—", target = v ? v.name : node;
@@ -566,6 +661,7 @@ function act(a, el) {
   const permKey = { push: "fork", tag: "branch", nettoggle: "net", enroll: "create" }[a] || a;
   if (a === "menu") { state.menu = !state.menu; render(); return; }
   state.menu = false;
+  if (v && v.real) return realAct(a, v, el);
   if (a === "noop") return toast("Fonction prévue dans la vraie version.");
   if (a === "compare") { state.selCommit = "e41b0a7c"; render(); return; }
   if (!can(permKey, node, target, label)) return render();
@@ -659,6 +755,7 @@ function render() {
   document.querySelectorAll("[data-vm]").forEach((el) => el.onclick = (e) => { e.preventDefault(); select({ type: "vm", name: el.dataset.vm }); });
   document.querySelectorAll("[data-node]").forEach((el) => { if (!el.dataset.act) el.onclick = (e) => { e.preventDefault(); select({ type: "node", name: el.dataset.node }); }; });
   document.querySelectorAll("[data-commit]").forEach((el) => el.onclick = () => { state.selCommit = el.dataset.commit; render(); });
+  if (REAL.on) hydrate();
 }
 
 $("#role").onchange = (e) => { state.role = e.target.value; toast("Rôle simulé : " + roleName[state.role]); };
@@ -686,7 +783,8 @@ if (window.VMHUB_SESSION) {
   out.method = "post"; out.action = "/logout"; out.style.margin = "0";
   out.innerHTML = '<button class="btn sm" type="submit">Se déconnecter</button>';
   document.querySelector(".top-bar").appendChild(out);
-  document.querySelector(".Label.maquette").textContent = "Données simulées";
+  document.querySelector(".Label.maquette").textContent = "VMHub";
+  loadReal();
 }
 </script>
 </body>

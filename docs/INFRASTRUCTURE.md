@@ -91,6 +91,14 @@ ssh b1 'sudo install -o vmhub -g vmhub -m 644 /tmp/vmhub-0.1.0-py3-none-any.whl 
   && sudo systemctl restart vmhub-server'
 ```
 
+### VM de démonstration
+
+En attendant les Agents des hyperviseurs, le Server lit les dépôts `.vmgit/` de `/var/lib/vmhub/repos` (nœud `srv-oracle`, hyperviseur simulé, vrais disques qcow2 ; nécessite `qemu-utils`). La VM `vmhub-demo` a été créée avec [deploy/demo-repo.sh](../deploy/demo-repo.sh) :
+
+```bash
+ssh b1 'cd /tmp && sudo -u vmhub env VMGIT=/opt/vmhub/venv/bin/vmgit /opt/vmhub/demo-repo.sh /var/lib/vmhub/repos'
+```
+
 ### Gérer les comptes
 
 Les comptes sont créés par un administrateur, sur le serveur. **Personne ne choisit le mot de passe d'un autre** : la commande affiche un lien d'activation à usage unique (30 minutes), que l'on transmet à la personne concernée.
