@@ -120,6 +120,24 @@ def status() -> None:
 
 
 @app.command(rich_help_panel="Commandes de base")
+def start() -> None:
+    """Démarre la VM."""
+    vmv = _vm()
+    vmv.start(_author())
+    typer.echo(f"VM {vmv.repo.vm_name} démarrée.")
+
+
+@app.command(rich_help_panel="Commandes de base")
+def stop(
+    force: Annotated[bool, typer.Option("--force", "-f", help="Coupure immédiate (sans arrêt propre).")] = False,
+) -> None:
+    """Arrête la VM (arrêt propre, ou immédiat avec --force)."""
+    vmv = _vm()
+    vmv.stop(_author(), force=force)
+    typer.echo(f"VM {vmv.repo.vm_name} arrêtée.")
+
+
+@app.command(rich_help_panel="Commandes de base")
 def commit(
     message: Annotated[str, typer.Option("--message", "-m", help="Message du commit.")],
     live: Annotated[bool, typer.Option("--live", help="Commit à chaud, VM allumée.")] = False,

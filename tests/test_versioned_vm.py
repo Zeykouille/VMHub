@@ -212,3 +212,22 @@ def test_fsck_detecte_les_problemes(vmv):
     problems = vmv.fsck()
     assert any("disque manquant" in p for p in problems)
     assert any("branche main" in p for p in problems)
+
+
+# ---------------------------------------------------------------- cycle de vie
+
+
+def test_demarrer_arreter(vmv):
+    write(vmv.active_disk())
+    vmv.start("alice")
+    assert vmv.status().running
+    with pytest.raises(OperationRefusedError, match="déjà en marche"):
+        vmv.start("alice")
+    with pytest.raises(OperationRefusedError, match="arrêtez la VM"):
+        vmv.commit("pendant que la VM tourne", "alice")
+    vmv.stop("alice")
+    with pytest.raises(OperationRefusedError, match="déjà arrêtée"):
+        vmv.stop("alice")
+    vmv.commit("VM arrêtée", "alice")
+    actions = [(e["action"], e["result"]) for e in audit(vmv)]
+    assert ("start", "ok") in actions and ("start", "refusé") in actions and ("stop", "ok") in actions

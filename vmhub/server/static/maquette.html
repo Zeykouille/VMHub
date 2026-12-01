@@ -628,7 +628,13 @@ async function realAct(a, v, el) {
     await refreshReal(name); log(v.node, name, action, "OK", ((performance.now() - t0) / 1000).toFixed(2).replace(".", ",") + " s"); toast(msg); render();
   };
   const fail = (action, e) => { log(v.node, name, action, (e.status === 403 ? "Refusé : " : e.status === 409 ? "Refusé : " : "Erreur : ") + e.message, "—"); toast(e.message, true); render(); };
-  if (a === "simwrite") {
+  if (a === "start" || a === "stop" || a === "reboot") {
+    try {
+      if (a !== "start") await api("POST", `${url}/stop`, { force: v.hypervisor === "simulation" });
+      if (a !== "stop") await api("POST", `${url}/start`);
+      await done(a === "start" ? "démarrage" : a === "stop" ? "arrêt" : "redémarrage", `${name} : ${a === "start" ? "démarrée" : a === "stop" ? "arrêtée" : "redémarrée"}.`);
+    } catch (e) { fail(a === "start" ? "démarrage" : a === "stop" ? "arrêt" : "redémarrage", e); }
+  } else if (a === "simwrite") {
     try { await api("POST", `${url}/simulate-write`); await done("écriture simulée dans le disque", "1 Mo écrit dans le disque actif : la VM a maintenant des changements non commités."); } catch (e) { fail("écriture simulée", e); }
   } else if (a === "commit") {
     dialog(`Commit de ${esc(name)}`, `<div class="field"><label>Message</label><input class="input" id="m-msg" value="Mise à jour de la configuration"></div><p class="muted" style="margin:0;font-size:12px">Commit à froid : la VM doit être arrêtée (le commit à chaud arrive avec l'issue #10).</p>`,
