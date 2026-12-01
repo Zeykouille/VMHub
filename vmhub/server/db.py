@@ -81,6 +81,11 @@ class Database:
     def init(self) -> None:
         with self.connect() as conn:
             conn.executescript(SCHEMA)
+            # migrations : colonnes ajoutées après la première version
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
+            for column in ("last_login_at INTEGER", "last_login_ip TEXT"):
+                if column.split()[0] not in columns:
+                    conn.execute(f"ALTER TABLE users ADD COLUMN {column}")
         self.path.chmod(0o600)
 
     # ---- utilisateurs
@@ -108,7 +113,16 @@ class Database:
             return conn.execute("SELECT * FROM users ORDER BY username").fetchall()
 
     def update_user(self, user_id: int, **fields: object) -> None:
-        allowed = {"password_hash", "totp_secret", "totp_enabled", "totp_last_step", "disabled", "role"}
+        allowed = {
+            "password_hash",
+            "totp_secret",
+            "totp_enabled",
+            "totp_last_step",
+            "disabled",
+            "role",
+            "last_login_at",
+            "last_login_ip",
+        }
         if not fields or not set(fields) <= allowed:
             raise ValueError("champ non modifiable")
         cols = ", ".join(f"{k} = ?" for k in fields)
@@ -241,3 +255,31 @@ class Database:
     def remove_node(self, name: str) -> bool:
         with self.connect() as conn:
             return conn.execute("DELETE FROM nodes WHERE name = ?", (name,)).rowcount == 1
+
+    # ---- administration
+
+    def list_sessions(self) -> list[sqlite3.Row]:
+        with self.connect() as conn:
+            return conn.execute(
+                "SELECT s.*, u.username, u.role FROM sessions s JOIN users u ON u.id = s.user_id "
+                "WHERE s.expires_at > ? ORDER BY s.created_at DESC",
+                (int(time.time()),),
+            ).fetchall()
+
+    def delete_session_by_prefix(self, prefix: str) -> sqlite3.Row | None:
+        """Ferme la session dont l'empreinte commence par `prefix` (16 caractères, unique en pratique)."""
+        if len(prefix) < 16:
+            return None
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT s.*, u.username FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash LIKE ?",
+                (prefix + "%",),
+            ).fetchone()
+            if row is not None:
+                conn.execute("DELETE FROM sessions WHERE token_hash = ?", (row["token_hash"],))
+            return row
+
+    def count_active_admins(self) -> int:
+        with self.connect() as conn:
+            row = conn.execute("SELECT COUNT(*) FROM users WHERE role = 'admin' AND disabled = 0").fetchone()
+            return int(row[0])
