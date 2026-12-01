@@ -249,11 +249,28 @@ def log(
 
 @app.command(rich_help_panel="Commandes de base")
 def diff(
-    rev_a: Annotated[str, typer.Argument(help="Premier commit.")],
-    rev_b: Annotated[str, typer.Argument(help="Second commit.")] = "HEAD",
+    rev_a: Annotated[str | None, typer.Argument(help="Commit de départ (défaut : HEAD).")] = None,
+    rev_b: Annotated[str | None, typer.Argument(help="Commit d'arrivée (défaut : copie de travail).")] = None,
+    stat_only: Annotated[bool, typer.Option("--stat", help="Liste des fichiers seulement, sans le détail.")] = False,
 ) -> None:
-    """Compare le contenu de deux commits."""
-    _not_implemented("diff", 15)
+    """Fichiers ajoutés, modifiés et supprimés DANS la VM (sans argument : changements non commités)."""
+    result = _vm().diff(rev_a, rev_b, with_patch=not stat_only)
+    marks = {"ajouté": "+", "supprimé": "-", "modifié": "~"}
+    for change in result.changes:
+        detail = ""
+        if change.added_lines is not None:
+            detail = f"  (+{change.added_lines} -{change.removed_lines})"
+        elif change.kind == "modifié":
+            detail = f"  ({change.size_before} → {change.size_after} octets)"
+        typer.echo(f" {marks[change.kind]} {change.path}{detail}")
+        if not stat_only:
+            for line in change.patch:
+                typer.echo(f"     {line}")
+    s = result.summary()
+    typer.echo(
+        f"{len(result.changes)} fichier(s) : {s['ajouté']} ajouté(s), {s['modifié']} modifié(s), "
+        f"{s['supprimé']} supprimé(s)."
+    )
 
 
 @app.command(rich_help_panel="Commandes de base")
