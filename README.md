@@ -407,6 +407,20 @@ vmgit diff main test-nginx
 >
 > L'infrastructure du groupe (serveur Oracle Cloud, `node-01`, `node-02`, WireGuard) est décrite dans **[docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md)**.
 
+### Installation en une commande (recommandé)
+
+Sur Ubuntu / Debian, depuis une copie du dépôt (ou avec `--wheel` et le paquet construit par `pip wheel --no-deps -w dist .`) :
+
+```bash
+# hyperviseur : KVM, libvirt, libguestfs, VMHub, service vmhub-agent, et enrôlement si un jeton est fourni
+sudo deploy/install.sh agent --server https://vmhub.example.org --token <jeton> --name node-01 --address 10.10.0.11:8443
+
+# serveur : VMHub Server et son service (à publier ensuite en HTTPS, voir deploy/Caddyfile.example)
+sudo deploy/install.sh server --url https://vmhub.example.org
+```
+
+Relancer la même commande **met VMHub à jour** sans toucher aux comptes, aux dépôts de VM, aux clés ni à la configuration. Les commandes `vmgit`, `vmhub-agent` et `vmhub-server` sont ensuite disponibles partout. Le script est testé à chaque pull request dans la CI : installation d'un hyperviseur, deuxième passage, puis une vraie VM versionnée et démarrée par l'utilisateur `vmhub`.
+
 ### Sur un hyperviseur (Agent + vmgit)
 
 Prérequis :
