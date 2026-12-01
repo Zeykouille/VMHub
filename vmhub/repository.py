@@ -387,11 +387,11 @@ class Repository:
 
     # ---- historique
 
-    def log(self, rev: str = "HEAD", limit: int | None = None) -> list[Commit]:
-        """Commits accessibles depuis `rev`, du plus récent au plus ancien."""
-        start = self.resolve(rev)
+    def log(self, rev: str | list[str] = "HEAD", limit: int | None = None) -> list[Commit]:
+        """Commits accessibles depuis `rev` (une révision ou une liste), du plus récent au plus ancien."""
+        revs = [rev] if isinstance(rev, str) else rev
         seen: set[str] = set()
-        stack = [start]
+        stack = [self.resolve(r) for r in revs]
         commits: list[Commit] = []
         while stack:
             cid = stack.pop()
@@ -432,3 +432,8 @@ class Repository:
         for name, cid in self.tags().items():
             deco.setdefault(cid, []).append(f"tag: {name}")
         return deco
+
+    def all_refs_revs(self) -> list[str]:
+        """HEAD (s'il a un commit), toutes les branches et tous les tags : pour `log --all`."""
+        revs = ["HEAD"] if self.head_commit() else []
+        return revs + list(self.branches().values()) + list(self.tags().values())

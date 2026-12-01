@@ -1,0 +1,16 @@
+{"ts":"2026-11-30T14:35:19Z","user":"inconnu","action":"login","result":"refusé","ip":"203.0.113.10","reason":"identifiants_invalides"}
+{"ts":"2026-11-30T14:38:46Z","user":"admin-cli","action":"compte.creation","result":"ok","target":"bastien"}
+{"ts":"2026-11-30T14:39:02Z","user":"bastien","action":"compte.activation","result":"ok","ip":"203.0.113.11"}
+{"ts":"2026-11-30T14:39:50Z","user":"bastien","action":"mfa.activation","result":"ok","ip":"203.0.113.11"}
+{"ts":"2026-11-30T14:54:32Z","user":"bastien","action":"login.mot_de_passe","result":"ok","ip":"203.0.113.12"}
+{"ts":"2026-11-30T14:54:43Z","user":"bastien","action":"login.mot_de_passe","result":"ok","ip":"203.0.113.12"}
+{"ts":"2026-11-30T14:54:49Z","user":"bastien","action":"login","result":"ok","ip":"203.0.113.12","method":"totp"}
+{"ts":"2026-11-30T15:33:47Z","user":null,"action":"agent.enrolement","result":"refusé","ip":"127.0.0.1","node":"node-99","reason":"jeton_invalide"}
+{"ts":"2026-12-01T09:04:49Z","user":"bastien","action":"login.mot_de_passe","result":"ok","ip":"203.0.113.11"}
+{"ts":"2026-12-01T09:04:52Z","user":"bastien","action":"login","result":"ok","ip":"203.0.113.11","method":"totp"}
+{"ts":"2026-12-01T09:05:46Z","user":"admin-cli","action":"compte.creation","result":"ok","target":"yanis"}
+{"ts":"2026-12-01T09:06:15Z","user":"yanis","action":"compte.activation","result":"ok","ip":"203.0.113.10"}
+{"ts":"2026-12-01T09:06:40Z","user":"yanis","action":"mfa.activation","result":"ok","ip":"203.0.113.10"}
+{"ts":"2026-12-01T09:15:08Z","user":"bastien","action":"admin.compte.creation","result":"ok","ip":"203.0.113.11","target":"eliott","role":"admin"}
+{"ts":"2026-12-01T09:15:17Z","user":"bastien","action":"admin.compte.desactivation","result":"ok","ip":"203.0.113.11","target":"eliott"}
+{"ts":"2026-12-01T09:18:59Z","user":"bastien","action":"admin.compte.reactivation","result":"ok","ip":"203.0.113.11","target":"eliott"}

@@ -129,3 +129,31 @@ def test_versioning_avec_libvirt(vm):
     assert vmv.fsck() == []
     assert [x.message for x in vmv.repo.log()] == ["Installation", "Commit initial"]
     assert c.id in vmv.repo.branches().values()
+
+
+def live_disk(conn, name: str) -> Path:
+    xml = conn.lookupByName(name).XMLDesc(0)
+    return Path(ET.fromstring(xml).find("./devices/disk/source").get("file"))
+
+
+def test_commit_a_chaud_avec_libvirt(vm):
+    conn, name, root = vm
+    vmv, _ = VersionedVM.init(root / "repo", name, "ci", hypervisor="libvirt")
+    write(vmv.active_disk(), 0xAB)  # écrit VM arrêtée : QEMU verrouille le disque pendant qu'elle tourne
+    vmv.start("ci")
+
+    # snapshot externe : la VM continue de tourner, sur un nouveau disque
+    c = vmv.commit("Commit à chaud", "ci", live=True)
+    assert conn.lookupByName(name).isActive()
+    assert live_disk(conn, name) == vmv.active_disk().resolve()
+    assert vmv.active_disk().name != "main.qcow2"
+    assert contains(vmv.object_path(c.id), 0xAB)
+
+    # à l'arrêt, la chaîne est remise en forme et la définition retrouve le disque normal
+    vmv.stop("ci", force=True)
+    assert disk_in_definition(conn, name).name == "main.qcow2"
+    assert vmv.fsck() == []
+    vmv.start("ci")  # la VM redémarre sur la chaîne remise en forme
+    assert conn.lookupByName(name).isActive()
+    vmv.stop("ci", force=True)
+    assert [x.message for x in vmv.repo.log()] == ["Commit à chaud", "Commit initial"]

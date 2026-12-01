@@ -26,6 +26,7 @@ class StopIn(AuthorIn):
 
 class CommitIn(AuthorIn):
     message: str
+    live: bool = False
 
 
 class CheckoutIn(AuthorIn):
@@ -79,7 +80,7 @@ def create_agent_app(node: LocalNode) -> FastAPI:
 
     @app.post(f"{p}/vms/{{vm}}/commit")
     def commit(vm: str, body: CommitIn):
-        return run(lambda: node.commit(vm, body.message, body.author))
+        return run(lambda: node.commit(vm, body.message, body.author, live=body.live))
 
     @app.post(f"{p}/vms/{{vm}}/checkout")
     def checkout(vm: str, body: CheckoutIn):
