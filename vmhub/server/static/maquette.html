@@ -531,7 +531,7 @@ function viewVersions(name) {
       <div class="Box-body"><div class="by" style="display:flex;gap:6px;align-items:center;font-size:12px" class="muted">${av(c.author, true)}<b>${c.author}</b><span class="muted">a commité à ${c.date} · parent <span class="sha">${(c.parents[0] || "aucun").slice(0, 7)}</span></span></div>
       <div class="toolbar" style="margin-bottom:0"><button class="btn sm" data-act="checkout" data-rev="${c.id}">Checkout de ce commit</button><button class="btn sm" data-act="tag" data-rev="${c.id}">${ic("tag")}Poser un tag</button></div>
       ${repo.real ? `<div id="real-layers" data-rvm="${esc(name)}" data-rnode="${esc(vm(name).node)}" data-id="${c.id}" class="layers muted" style="font-size:12px">Chargement de la chaîne qcow2…</div>
-        <div class="flash warn" style="margin:16px 0 0">${ic("warn")}<div>Le diff des fichiers de la VM utilise libguestfs sur un nœud KVM : il arrive avec l'issue #15.</div></div>` : layersFor(repo, c.id) + diffFor(c.id)}</div></div>`;
+        <div id="real-diff" data-rvm="${esc(name)}" data-rnode="${esc(vm(name).node)}" data-from="${c.parents[0] || ""}" data-to="${c.id}" class="muted" style="font-size:12px;margin-top:16px">${c.parents[0] ? "Calcul du diff des fichiers de la VM (libguestfs, sans démarrer la VM)…" : "Commit initial : c'est le contenu de départ de la VM."}</div>` : layersFor(repo, c.id) + diffFor(c.id)}</div></div>`;
   } else {
     side = `<div class="Box Box-body"><h2 style="font-size:14px;margin-bottom:8px">Sélectionnez un commit</h2><p class="muted" style="margin:0">Cliquez sur un commit pour voir les fichiers modifiés <b>dans la VM</b> par rapport à son parent, calculés par libguestfs sans démarrer la VM.</p>
       ${repo.real ? "" : `<div class="toolbar" style="margin-bottom:0"><button class="btn sm" data-act="compare">${ic("diff")}Comparer main…test-maj</button></div>`}<p class="muted" style="font-size:12px;margin:8px 0 0">Dernier checkout : <span class="chip" id="lastco">—</span></p></div>`;
@@ -621,6 +621,20 @@ async function hydrate() {
       lay.innerHTML = `<div class="muted" style="font-size:12px">Chaîne de disques qcow2 réelle · ${d.layers.length} couche(s)</div>` +
         d.layers.map((c, i) => `<div class="layer ${i === 0 ? "top" : ""}" style="margin-left:${i * 10}px"><span class="sha">${c.id.slice(0, 7)}</span>${esc(c.message.split("\n")[0])}<span class="sz">${fmtSize(c.size)}</span></div>`).join("");
     } catch (e) { lay.textContent = "Chaîne indisponible : " + e.message; }
+  }
+  const df = $("#real-diff");
+  if (df && df.dataset.from) {
+    try {
+      const d = await api("GET", `${vmUrl(df.dataset.rnode, df.dataset.rvm)}/diff?rev_from=${df.dataset.from}&rev_to=${df.dataset.to}`);
+      const s = d.summary, mark = { "ajouté": "+", "supprimé": "−", "modifié": "~" };
+      df.classList.remove("muted");
+      df.innerHTML = `<p class="muted" style="font-size:12px;margin:0">${d.changes.length} fichier(s) dans la VM · <span class="ci-ok">${s["ajouté"]} ajouté(s)</span> · ${s["modifié"]} modifié(s) · <span class="ci-err">${s["supprimé"]} supprimé(s)</span></p>` +
+        d.changes.slice(0, 200).map((c) => {
+          const lines = c.patch.map((l) => `<div class="dl ${l[0] === "+" ? "add" : l[0] === "-" ? "del" : "ctx"}"><span class="num"></span><span class="c">${esc(l)}</span></div>`).join("");
+          const counts = c.added_lines != null ? `<span class="p">+${c.added_lines}</span> <span class="m">−${c.removed_lines}</span>` : c.kind === "modifié" ? `${c.size_before} → ${c.size_after} o` : "";
+          return `<div class="file"><div class="file-h">${mark[c.kind]} ${esc(c.path)}<span class="n">${counts}</span></div>${lines || `<div class="file-empty">Fichier ${c.kind}</div>`}</div>`;
+        }).join("") + (d.changes.length > 200 ? `<p class="muted" style="font-size:12px">… et ${d.changes.length - 200} autre(s).</p>` : "");
+    } catch (e) { df.innerHTML = `<div class="flash warn" style="margin:0">${ic("warn")}<div>${esc(e.message)}</div></div>`; }
   }
   const au = $("#real-audit");
   if (au) {

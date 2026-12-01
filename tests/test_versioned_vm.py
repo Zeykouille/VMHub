@@ -276,3 +276,16 @@ def test_commit_a_chaud_vm_arretee_fait_un_commit_normal(vmv):
     c = vmv.commit("normal", "alice", live=True)
     assert vmv.active_disk().name == "main.qcow2"
     assert contains(vmv.object_path(c.id))
+
+
+def test_diff_sans_libguestfs_erreur_claire(vmv):
+    pytest.importorskip("pytest")
+    try:
+        import guestfs  # noqa: F401
+    except ImportError:
+        from vmhub.diffing import DiffUnavailableError
+
+        with pytest.raises(DiffUnavailableError, match="libguestfs"):
+            vmv.diff()
+    else:
+        pytest.skip("libguestfs présent : couvert par tests/test_diff.py")
