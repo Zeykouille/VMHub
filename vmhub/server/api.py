@@ -136,6 +136,12 @@ def install_api(
         _, err = auth(request, "lecteur", "api.layers", vm, node)
         return err or run(lambda: node_of(node).layers(vm, commit_id))
 
+    @app.get(base + "/diff")
+    def vm_diff(request: Request, node: str, vm: str, rev_from: str = "HEAD", rev_to: str | None = None):
+        """Fichiers ajoutés / modifiés / supprimés dans la VM entre deux commits (libguestfs, sur le nœud)."""
+        _, err = auth(request, "lecteur", "api.diff", vm, node)
+        return err or run(lambda: node_of(node).diff(vm, rev_from, rev_to))
+
     @app.get(base + "/audit")
     def vm_audit(request: Request, node: str, vm: str):
         _, err = auth(request, "lecteur", "api.audit", vm, node)

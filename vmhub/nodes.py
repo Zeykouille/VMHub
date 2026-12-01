@@ -110,6 +110,12 @@ class LocalNode:
             cur = c.parents[0] if c.parents else None
         return {"commit": cid, "layers": out}
 
+    def diff(self, name: str, rev_from: str, rev_to: str | None = None) -> dict:
+        """`rev_to` absent : jusqu'à la copie de travail (changements non commités)."""
+        vmv = self.vm(name)
+        result = vmv.diff(rev_from, rev_to).to_json()
+        return {"from": vmv.repo.resolve(rev_from), "to": vmv.repo.resolve(rev_to) if rev_to else None, **result}
+
     def audit(self, name: str, limit: int = 50) -> dict:
         return {"entries": self.vm(name).audit.tail(limit)}
 
