@@ -87,7 +87,7 @@ jobs:
           set -x
           sudo -u vmhub install -d /var/lib/vmhub-agent/images
           sudo -u vmhub qemu-img create -q -f qcow2 /var/lib/vmhub-agent/images/demo.qcow2 64M
-          sudo -u vmhub env LIBGUESTFS_BACKEND=direct guestfish -a /var/lib/vmhub-agent/images/demo.qcow2 run : mkfs ext4 /dev/sda
+          sudo -u vmhub env -u XDG_RUNTIME_DIR LIBGUESTFS_BACKEND=direct guestfish -a /var/lib/vmhub-agent/images/demo.qcow2 run : mkfs ext4 /dev/sda
           cat > /tmp/demo.xml <<'XML'
           <domain type='kvm'><name>demo</name><memory unit='MiB'>64</memory><vcpu>1</vcpu>
             <os><type arch='x86_64'>hvm</type></os>
