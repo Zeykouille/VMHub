@@ -6,6 +6,8 @@ certificat de l'Agent avec la même CA : ni l'un ni l'autre ne parle à un incon
 
 from __future__ import annotations
 
+import base64
+import json
 import ssl
 from pathlib import Path
 from urllib.parse import quote
@@ -40,14 +42,17 @@ class AgentNode:
         except httpx.HTTPError as exc:
             raise NodeUnavailableError(f"le nœud {self.name} ({self.address}) est injoignable") from exc
         if resp.status_code >= 400:
-            try:
-                err = resp.json()["error"]
-                raise RemoteError(err["code"], err["message"], resp.status_code)
-            except (ValueError, KeyError, TypeError):
-                raise RemoteError(
-                    "agent", f"erreur {resp.status_code} sur le nœud {self.name}", resp.status_code
-                ) from None
+            self._raise(resp)
         return resp.json()
+
+    def _raise(self, resp: httpx.Response) -> None:
+        """Relaie l'erreur de l'Agent avec son code et son statut HTTP."""
+        try:
+            err = resp.json()["error"]
+            code, message = err["code"], err["message"]
+        except (ValueError, KeyError, TypeError):
+            code, message = "agent", f"erreur {resp.status_code} sur le nœud {self.name}"
+        raise RemoteError(code, message, resp.status_code)
 
     @staticmethod
     def _vm(name: str) -> str:
@@ -92,6 +97,51 @@ class AgentNode:
 
     def create_tag(self, name: str, tag: str, rev: str, author: str) -> dict:
         return self._call("POST", f"{self._vm(name)}/tags", json={"name": tag, "start": rev, "author": author})
+
+    # ---- échange de couches
+
+    def sync_manifest(self, name: str, ref: str) -> dict:
+        return self._call("GET", f"{self._vm(name)}/sync/manifest", params={"ref": ref})
+
+    def sync_have(self, name: str, ids: list[str]) -> list[str]:
+        return self._call("POST", f"{self._vm(name)}/sync/have", json={"ids": ids})["ids"]
+
+    def download_object(self, name: str, commit_id: str, dest: Path) -> None:
+        try:
+            with self._client.stream("GET", f"{self._vm(name)}/sync/objects/{commit_id}", timeout=None) as resp:
+                if resp.status_code >= 400:
+                    resp.read()
+                    self._raise(resp)
+                with open(dest, "wb") as fh:
+                    for chunk in resp.iter_bytes(1 << 20):
+                        fh.write(chunk)
+        except httpx.HTTPError as exc:
+            raise NodeUnavailableError(f"transfert interrompu depuis {self.name}") from exc
+
+    def upload_commit(self, name: str, commit: dict, src: Path, author: str) -> dict:
+        headers = {"x-vmhub-commit": base64.b64encode(json.dumps(commit).encode()).decode(), "x-vmhub-author": author}
+        try:
+            with open(src, "rb") as fh:
+                resp = self._client.put(
+                    f"{self._vm(name)}/sync/objects/{commit['id']}", content=fh, headers=headers, timeout=None
+                )
+        except httpx.HTTPError as exc:
+            raise NodeUnavailableError(f"transfert interrompu vers {self.name}") from exc
+        if resp.status_code >= 400:
+            self._raise(resp)
+        return resp.json()
+
+    def sync_finish(
+        self, name: str, branch: str, tip: str, author: str, force: bool = False, definition: str | None = None
+    ) -> dict:
+        return self._call(
+            "POST",
+            f"{self._vm(name)}/sync/finish",
+            json={"branch": branch, "tip": tip, "author": author, "force": force, "definition": definition},
+        )
+
+    def fork(self, name: str, new_name: str, rev: str, author: str) -> dict:
+        return self._call("POST", f"{self._vm(name)}/fork", json={"name": new_name, "rev": rev, "author": author})
 
     def simulate_write(self, name: str, author: str) -> dict:
         return self._call("POST", f"{self._vm(name)}/simulate-write", json={"author": author})

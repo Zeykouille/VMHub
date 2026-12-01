@@ -296,34 +296,95 @@ def tag(
 # --------------------------------------------------------------------------- collaboration
 
 
-@app.command(rich_help_panel="Collaboration")
-def remote() -> None:
-    """Gère les nœuds distants."""
-    _not_implemented("remote", 25)
+def _remote_node(name: str):
+    from .nodes import LocalNode
+
+    remotes = _repo().remotes()
+    if name not in remotes:
+        _fail(f"remote inconnu : « {name} » (vmgit remote add {name} <dossier des dépôts>)")
+    return LocalNode(name, Path(remotes[name]), hypervisor=_repo().hypervisor_kind)
+
+
+def _print_transfer(r: dict) -> None:
+    taille = f"{r['bytes_sent'] / 1e6:.1f}".replace(".", ",")
+    typer.echo(
+        f"{r['from']} → {r['to']} : branche {r['branch']} ({r['tip'][:8]}), "
+        f"{r['layers_sent']} couche(s) envoyée(s) sur {r['layers_total']} ({taille} Mo)."
+    )
 
 
 @app.command(rich_help_panel="Collaboration")
-def push(remote_name: Annotated[str, typer.Argument(help="Nœud distant.")], branch_name: RevArg) -> None:
-    """Envoie une branche vers un autre nœud."""
-    _not_implemented("push", 25)
+def remote(
+    action: Annotated[str | None, typer.Argument(help="add ou remove (sans argument : liste).")] = None,
+    name: Annotated[str | None, typer.Argument(help="Nom du remote, par exemple node-02.")] = None,
+    path: Annotated[str | None, typer.Argument(help="Dossier des dépôts de l'autre nœud.")] = None,
+) -> None:
+    """Gère les nœuds distants (dossiers de dépôts) pour push / pull."""
+    repo = _repo()
+    if action is None:
+        for rname, rpath in repo.remotes().items():
+            typer.echo(f"{rname:<16} {rpath}")
+        return
+    if action == "add" and name and path:
+        repo.set_remote(name, str(Path(path).resolve()))
+        typer.echo(f"Remote « {name} » ajouté : {Path(path).resolve()}")
+    elif action == "remove" and name:
+        repo.set_remote(name, None)
+        typer.echo(f"Remote « {name} » supprimé.")
+    else:
+        _fail("usage : vmgit remote [add <nom> <dossier> | remove <nom>]")
 
 
 @app.command(rich_help_panel="Collaboration")
-def pull(remote_name: Annotated[str, typer.Argument(help="Nœud distant.")], branch_name: RevArg) -> None:
-    """Récupère une branche depuis un autre nœud."""
-    _not_implemented("pull", 25)
+def push(
+    remote_name: Annotated[str, typer.Argument(help="Nœud distant (voir vmgit remote).")],
+    branch_name: Annotated[str | None, typer.Argument(help="Branche (défaut : branche courante).")] = None,
+    force: Annotated[bool, typer.Option("--force", "-f", help="Écrase une branche qui a divergé.")] = False,
+) -> None:
+    """Envoie une branche vers un autre nœud (seules les couches manquantes)."""
+    from .nodes import SingleRepoNode
+    from .transfer import transfer
+
+    repo = _repo()
+    branch = branch_name or repo.current_branch() or _fail("HEAD détaché : indiquez une branche")
+    _print_transfer(transfer(SingleRepoNode(repo), _remote_node(remote_name), repo.vm_name, branch, _author(), force))
+
+
+@app.command(rich_help_panel="Collaboration")
+def pull(
+    remote_name: Annotated[str, typer.Argument(help="Nœud distant (voir vmgit remote).")],
+    branch_name: Annotated[str | None, typer.Argument(help="Branche (défaut : branche courante).")] = None,
+    force: Annotated[bool, typer.Option("--force", "-f", help="Écrase une branche qui a divergé.")] = False,
+) -> None:
+    """Récupère une branche depuis un autre nœud (seules les couches manquantes)."""
+    from .nodes import SingleRepoNode
+    from .transfer import transfer
+
+    repo = _repo()
+    branch = branch_name or repo.current_branch() or _fail("HEAD détaché : indiquez une branche")
+    _print_transfer(transfer(_remote_node(remote_name), SingleRepoNode(repo), repo.vm_name, branch, _author(), force))
 
 
 @app.command(rich_help_panel="Collaboration")
 def clone(source: Annotated[str, typer.Argument(help="Nœud et VM source.")]) -> None:
-    """Copie une VM versionnée depuis un autre nœud."""
+    """Copie une VM versionnée depuis un autre nœud (via l'interface : « Envoyer vers »)."""
     _not_implemented("clone", 26)
 
 
 @app.command(rich_help_panel="Collaboration")
-def fork(new_vm: Annotated[str, typer.Argument(help="Nom de la nouvelle VM.")]) -> None:
-    """Crée un clone instantané d'une VM."""
-    _not_implemented("fork", 26)
+def fork(
+    new_vm: Annotated[str, typer.Argument(help="Nom de la nouvelle VM.")],
+    rev: Annotated[str, typer.Option("--rev", help="Commit de départ (défaut : HEAD).")] = "HEAD",
+) -> None:
+    """Crée une copie instantanée d'une VM (disques partagés, aucune copie), à côté de ce dépôt."""
+    from .nodes import LocalNode
+
+    repo = _repo()
+    node = LocalNode("local", repo.root.parent, hypervisor=repo.hypervisor_kind)
+    if repo.root.name != repo.vm_name:
+        _fail("le dossier du dépôt doit porter le nom de la VM pour créer un fork à côté")
+    r = node.fork(repo.vm_name, new_vm, rev, _author())
+    typer.echo(f"VM « {new_vm} » créée depuis {repo.vm_name} ({r['head'][:8]}), sans copie de disque.")
 
 
 # --------------------------------------------------------------------------- qualité et temps

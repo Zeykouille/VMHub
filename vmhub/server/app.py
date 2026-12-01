@@ -359,7 +359,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             out[name] = agents[name]
         return out
 
-    install_api(app, nodes, db, ca, audit, current, client_ip)
+    install_api(app, nodes, db, ca, audit, current, client_ip, tmp_dir=settings.data_dir / "tmp")
     install_admin(app, db, audit, current, client_ip, settings.public_url, SETUP_TTL, nodes)
     return app
 

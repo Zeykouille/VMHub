@@ -17,6 +17,7 @@ import pytest
 
 from vmhub import disks
 from vmhub.errors import OperationRefusedError
+from vmhub.repository import Repository
 from vmhub.versioned_vm import VersionedVM
 
 pytestmark = pytest.mark.skipif(os.environ.get("VMHUB_TEST_LIBVIRT") != "1", reason="nécessite libvirt (job CI dédié)")
@@ -157,3 +158,33 @@ def test_commit_a_chaud_avec_libvirt(vm):
     assert conn.lookupByName(name).isActive()
     vmv.stop("ci", force=True)
     assert [x.message for x in vmv.repo.log()] == ["Commit à chaud", "Commit initial"]
+
+
+def test_fork_avec_libvirt(vm):
+    from vmhub.nodes import LocalNode
+
+    conn, name, root = vm
+    repos = root / "repos"
+    vmv, _ = VersionedVM.init(repos / name, name, "ci", hypervisor="libvirt")
+    write(vmv.active_disk(), 0xAB)
+    vmv.commit("Installation", "ci")
+    copie = f"{name}-copie"
+    try:
+        LocalNode("ci", repos, hypervisor="libvirt").fork(name, copie, "HEAD", "ci")
+        # une vraie VM libvirt a été créée, avec son propre UUID, sur son propre disque de travail
+        assert conn.lookupByName(copie).UUIDString() != conn.lookupByName(name).UUIDString()
+        assert disk_in_definition(conn, copie) == (repos / copie / ".vmgit" / "worktree" / "main.qcow2").resolve()
+        fork = VersionedVM(Repository(repos / copie))
+        assert contains(fork.active_disk(), 0xAB)
+        fork.start("ci")  # elle démarre réellement, sur les disques partagés avec la VM d'origine
+        assert conn.lookupByName(copie).isActive()
+        fork.stop("ci", force=True)
+        assert fork.fsck() == []
+    finally:
+        try:
+            dom = conn.lookupByName(copie)
+            if dom.isActive():
+                dom.destroy()
+            dom.undefine()
+        except Exception:  # noqa: BLE001 - nettoyage
+            pass

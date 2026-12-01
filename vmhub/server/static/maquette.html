@@ -341,7 +341,8 @@ function can(action, node, target, label) {
   toast(`Action refusée : le rôle ${roleName[state.role]} ne permet pas « ${label} ».`, true);
   return false;
 }
-const vm = (name) => state.vms.find((v) => v.name === name);
+const keyOf = (v) => v.key || v.name;
+const vm = (k) => state.vms.find((v) => keyOf(v) === k);
 const progress = (p) => `<div class="Progress ${p > 70 ? "warn" : ""}"><span style="width:${p}%"></span></div>`;
 function select(sel) { state.sel = sel; state.selCommit = null; state.menu = false; render(); }
 function dialog(title, body, foot) { $("#dialog").innerHTML = `<div class="dh">${title}</div><div class="db">${body}</div><div class="df">${foot}</div>`; $("#overlay").classList.add("open"); }
@@ -379,7 +380,7 @@ function renderTree() {
   for (const n of Object.keys(state.nodes)) {
     h += it("l1", s.type === "node" && s.name === n, `data-go="node" data-name="${n}"`, `${ic("server")}${n}<span class="state ${state.nodes[n].online === false ? "off" : "on"}"></span>`);
     for (const v of state.vms.filter((v) => v.node === n))
-      h += it("l2", s.type === "vm" && s.name === v.name, `data-go="vm" data-name="${esc(v.name)}"`, `${ic("vm")}${esc(v.name)}<span class="state ${v.status}"></span>`);
+      h += it("l2", s.type === "vm" && s.name === keyOf(v), `data-go="vm" data-name="${esc(keyOf(v))}"`, `${ic("vm")}${esc(v.name)}<span class="state ${v.status}"></span>`);
   }
   h += '<div class="side-title">Ressources</div>';
   h += it("", s.type === "storage", 'data-go="storage"', `${ic("db")}Stockage`);
@@ -436,7 +437,7 @@ function viewNode(n, cur) {
 function vmTable(list) {
   return `<div class="Box"><div class="Box-header"><b>${list.length} machines virtuelles</b></div>${list.map((v) =>
     `<div class="Box-row click" data-vm="${esc(v.name)}">${ic("vm")}<div style="flex:1;min-width:0"><a href="#"><b>${esc(v.name)}</b></a> <span class="Label ${v.status === "on" ? "success" : ""}">${v.status === "on" ? "en marche" : "arrêtée"}</span>
-      <div class="muted" style="font-size:12px">${v.os} · ${v.cpu} vCPU · ${v.ram} Go · ${v.node}</div></div><span class="ref">${ic("branch")}${(state.repo[v.name] || { head: "main" }).head}</span></div>`).join("")}</div>`;
+      <div class="muted" style="font-size:12px">${v.os} · ${v.cpu} vCPU · ${v.ram} Go · ${v.node}</div></div><span class="ref">${ic("branch")}${(state.repo[keyOf(v)] || { head: "main" }).head}</span></div>`).join("")}</div>`;
 }
 function poolTable(list) {
   return `<div class="toolbar"><button class="btn" data-act="pool">${ic("plus")}Nouveau pool</button></div><table class="tbl"><thead><tr><th>Nœud</th><th>Pool</th><th>Type</th><th>Chemin</th><th style="width:28%">Occupation</th></tr></thead><tbody>${list.map((p) => {
@@ -451,7 +452,7 @@ function netTable(list) {
 
 function viewVM(name, cur) {
   const v = vm(name), r = state.repo[name], head = r ? r.head : "main";
-  let h = `<div class="page-head"><h1>${esc(name)}</h1><span class="State ${v.status}">${ic(v.status === "on" ? "play" : "stop")}${v.status === "on" ? "En marche" : "Arrêtée"}</span>
+  let h = `<div class="page-head"><h1>${esc(v.name)}</h1><span class="State ${v.status}">${ic(v.status === "on" ? "play" : "stop")}${v.status === "on" ? "En marche" : "Arrêtée"}</span>
     <span class="ref">${ic("branch")}${head || "HEAD détaché"}</span>${v.dirty ? '<span class="Label attention">changements non commités</span>' : ""}${v.real ? '<span class="Label accent">dépôt réel</span>' : ""}</div>
   <div class="sub">${v.node} · ${v.os} · ${v.ip}</div>
   <div class="toolbar">
@@ -467,7 +468,7 @@ function viewVM(name, cur) {
     <div class="Box"><div class="Box-header"><h2 style="font-size:14px">Ressources</h2></div><div class="Box-body">${v.cpu} vCPU<br>Mémoire · ${v.ram} Go${progress(v.status === "on" ? 46 : 0)}Disque · ${v.disk} Go${progress(31)}</div></div></div>`;
   } else if (cur === "Console") {
     h += v.status === "on"
-      ? `<div class="console">Debian GNU/Linux 12 ${esc(name)} tty1\n\n${esc(name)} login: root\nPassword:\nLast login: Mon Nov 30 13:58:02 2026\n\nroot@${esc(name)}:~# systemctl is-active nginx\nactive\nroot@${esc(name)}:~# <span class="cursor"></span></div><p class="muted" style="font-size:12px">Console noVNC relayée par le Server puis l'Agent, à travers WireGuard. Le VNC de la VM n'est jamais exposé.</p>`
+      ? `<div class="console">Debian GNU/Linux 12 ${esc(v.name)} tty1\n\n${esc(v.name)} login: root\nPassword:\nLast login: Mon Nov 30 13:58:02 2026\n\nroot@${esc(v.name)}:~# systemctl is-active nginx\nactive\nroot@${esc(v.name)}:~# <span class="cursor"></span></div><p class="muted" style="font-size:12px">Console noVNC relayée par le Server puis l'Agent, à travers WireGuard. Le VNC de la VM n'est jamais exposé.</p>`
       : `<div class="Box Box-body muted">La VM est arrêtée. Démarrez-la pour ouvrir la console.</div>`;
   } else if (cur === "Versions") h += viewVersions(name);
   else if (cur === "Branches") h += viewBranches(name);
@@ -476,7 +477,7 @@ function viewVM(name, cur) {
       <tr><th style="font-size:14px">Disque</th><td><span class="mono">.vmgit/worktree/${head}.qcow2</span> · chaîne de ${r ? 4 : 1} couche(s) · ${v.disk} Go</td></tr>
       <tr><th style="font-size:14px">Réseau</th><td>virtio · réseau « default » (NAT)</td></tr><tr><th style="font-size:14px">Console</th><td>VNC sur 127.0.0.1 uniquement</td></tr><tr><th style="font-size:14px">Agent invité</th><td>qemu-guest-agent actif</td></tr></tbody></table>`;
   } else if (v.real) {
-    h += `<div id="real-audit" data-rvm="${esc(name)}" data-rnode="${esc(v.node)}" class="Box Box-body muted">Chargement du journal d'audit de la VM…</div>`;
+    h += `<div id="real-audit" data-rvm="${esc(v.name)}" data-rnode="${esc(v.node)}" class="Box Box-body muted">Chargement du journal d'audit de la VM…</div>`;
   } else {
     const rows = state.tasks.filter((x) => x.target === name);
     h += rows.length ? `<div class="Box">${rows.map(taskRow).join("")}</div>` : '<div class="Box Box-body muted">Aucune action sur cette VM depuis l\'ouverture de la maquette.</div>';
@@ -530,8 +531,8 @@ function viewVersions(name) {
     side = `<div class="Box"><div class="Box-header" style="flex-wrap:wrap"><b style="flex:1">${esc(c.msg)}</b><span class="sha muted">${c.id}</span></div>
       <div class="Box-body"><div class="by" style="display:flex;gap:6px;align-items:center;font-size:12px" class="muted">${av(c.author, true)}<b>${c.author}</b><span class="muted">a commité à ${c.date} · parent <span class="sha">${(c.parents[0] || "aucun").slice(0, 7)}</span></span></div>
       <div class="toolbar" style="margin-bottom:0"><button class="btn sm" data-act="checkout" data-rev="${c.id}">Checkout de ce commit</button><button class="btn sm" data-act="tag" data-rev="${c.id}">${ic("tag")}Poser un tag</button></div>
-      ${repo.real ? `<div id="real-layers" data-rvm="${esc(name)}" data-rnode="${esc(vm(name).node)}" data-id="${c.id}" class="layers muted" style="font-size:12px">Chargement de la chaîne qcow2…</div>
-        <div id="real-diff" data-rvm="${esc(name)}" data-rnode="${esc(vm(name).node)}" data-from="${c.parents[0] || ""}" data-to="${c.id}" class="muted" style="font-size:12px;margin-top:16px">${c.parents[0] ? "Calcul du diff des fichiers de la VM (libguestfs, sans démarrer la VM)…" : "Commit initial : c'est le contenu de départ de la VM."}</div>` : layersFor(repo, c.id) + diffFor(c.id)}</div></div>`;
+      ${repo.real ? `<div id="real-layers" data-rvm="${esc(vm(name).name)}" data-rnode="${esc(vm(name).node)}" data-id="${c.id}" class="layers muted" style="font-size:12px">Chargement de la chaîne qcow2…</div>
+        <div id="real-diff" data-rvm="${esc(vm(name).name)}" data-rnode="${esc(vm(name).node)}" data-from="${c.parents[0] || ""}" data-to="${c.id}" class="muted" style="font-size:12px;margin-top:16px">${c.parents[0] ? "Calcul du diff des fichiers de la VM (libguestfs, sans démarrer la VM)…" : "Commit initial : c'est le contenu de départ de la VM."}</div>` : layersFor(repo, c.id) + diffFor(c.id)}</div></div>`;
   } else {
     side = `<div class="Box Box-body"><h2 style="font-size:14px;margin-bottom:8px">Sélectionnez un commit</h2><p class="muted" style="margin:0">Cliquez sur un commit pour voir les fichiers modifiés <b>dans la VM</b> par rapport à son parent, calculés par libguestfs sans démarrer la VM.</p>
       ${repo.real ? "" : `<div class="toolbar" style="margin-bottom:0"><button class="btn sm" data-act="compare">${ic("diff")}Comparer main…test-maj</button></div>`}<p class="muted" style="font-size:12px;margin:8px 0 0">Dernier checkout : <span class="chip" id="lastco">—</span></p></div>`;
@@ -585,14 +586,14 @@ async function api(method, path, body) {
 }
 const vmUrl = (node, name) => `/api/nodes/${encodeURIComponent(node)}/vms/${encodeURIComponent(name)}`;
 async function refreshReal(name, node) {
-  node = node || (vm(name) || {}).node;
+  const key = `${node}/${name}`;
   const d = await api("GET", vmUrl(node, name));
-  state.repo[name] = {
+  state.repo[key] = {
     real: true, head: d.branch, branches: d.branches, tags: d.tags,
     commits: d.commits.map((c) => ({ id: c.id, msg: c.message.split("\n")[0], author: c.author, date: fmtDate(c.timestamp), parents: c.parents, ci: null })),
   };
-  let v = vm(name);
-  if (!v) { v = { name, node: d.node, cpu: 1, ram: 1, disk: "?", ip: "—", real: true }; state.vms.push(v); }
+  let v = vm(key);
+  if (!v) { v = { key, name, node: d.node, cpu: 1, ram: 1, disk: "?", ip: "—", real: true }; state.vms.push(v); }
   Object.assign(v, { status: d.running ? "on" : "off", dirty: d.dirty, hypervisor: d.hypervisor, os: d.hypervisor === "simulation" ? "Disques qcow2 réels · hyperviseur simulé" : "KVM / libvirt" });
 }
 async function loadReal() {
@@ -608,7 +609,7 @@ async function loadReal() {
       if (n.status !== "en ligne") toast(`Le nœud ${n.name} est injoignable : ${n.error || ""}`, true);
     }
     for (const v of d.vms) await refreshReal(v.name, v.node);
-    if (d.vms.length) { state.sel = { type: "vm", name: d.vms[0].name }; state.tab.vm = "Versions"; } render();
+    if (d.vms.length) { state.sel = { type: "vm", name: `${d.vms[0].node}/${d.vms[0].name}` }; state.tab.vm = "Versions"; } render();
     toast(`${d.vms.length} VM versionnée(s) chargée(s) depuis le serveur.`);
   } catch (e) { toast("Données réelles indisponibles : " + e.message, true); }
 }
@@ -648,7 +649,7 @@ async function hydrate() {
 async function realAct(a, v, el) {
   const name = v.name, url = vmUrl(v.node, name), t0 = performance.now();
   const done = async (action, msg) => {
-    await refreshReal(name); log(v.node, name, action, "OK", ((performance.now() - t0) / 1000).toFixed(2).replace(".", ",") + " s"); toast(msg); render();
+    await refreshReal(name, v.node); log(v.node, name, action, "OK", ((performance.now() - t0) / 1000).toFixed(2).replace(".", ",") + " s"); toast(msg); render();
   };
   const fail = (action, e) => { log(v.node, name, action, (e.status === 403 ? "Refusé : " : e.status === 409 ? "Refusé : " : "Erreur : ") + e.message, "—"); toast(e.message, true); render(); };
   if (a === "start" || a === "stop" || a === "reboot") {
@@ -679,15 +680,42 @@ async function realAct(a, v, el) {
     };
     go(false);
   } else if (a === "branch") {
-    const r = state.repo[name];
+    const r = state.repo[keyOf(v)];
     dialog("Nouvelle branche", `<div class="field"><label>Nom de la branche</label><input class="input" id="m-b" value="essai-${Math.floor(Math.random() * 90 + 10)}"></div><p class="muted" style="margin:0;font-size:12px">Depuis ${r.head || "HEAD"} : un nouveau disque actif est créé pour la branche.</p>`,
       `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Créer la branche</button>`);
     $("#m-ok").onclick = async () => { const b = $("#m-b").value.trim(); closeDialog(); try { await api("POST", `${url}/branches`, { name: b, start: "HEAD" }); await done(`branche ${b}`, `Branche ${b} créée.`); } catch (e) { fail(`branche ${b}`, e); } };
   } else if (a === "tag") {
-    const r = state.repo[name], t = "v" + (Object.keys(r.tags).length + 1);
+    const r = state.repo[keyOf(v)], t = "v" + (Object.keys(r.tags).length + 1);
     try { await api("POST", `${url}/tags`, { name: t, start: el.dataset.rev }); await done(`tag ${t}`, `Tag ${t} posé.`); } catch (e) { fail(`tag ${t}`, e); }
+  } else if (a === "fork") {
+    dialog(`Fork de ${esc(name)}`, `<div class="field"><label>Nom de la nouvelle VM</label><input class="input" id="m-n" value="${esc(name)}-copie"></div>
+      <p class="muted" style="margin:0;font-size:12px">Copie instantanée sur ${esc(v.node)} : la nouvelle VM partage les disques figés (aucune copie), puis évolue séparément.</p>`,
+      `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Créer le fork</button>`);
+    $("#m-ok").onclick = async () => {
+      const n = $("#m-n").value.trim(); closeDialog();
+      try { await api("POST", `${url}/fork`, { name: n, rev: "HEAD" }); await refreshReal(n, v.node); log(v.node, n, `fork de ${name}`, "OK", ((performance.now() - t0) / 1000).toFixed(2).replace(".", ",") + " s");
+        toast(`${n} créée sans copie de disque.`); select({ type: "vm", name: `${v.node}/${n}` });
+      } catch (e) { fail(`fork ${n}`, e); }
+    };
+  } else if (a === "push") {
+    const others = Object.keys(state.nodes).filter((n) => state.nodes[n].real && n !== v.node);
+    const r = state.repo[keyOf(v)];
+    if (!others.length) return toast("Aucun autre nœud réel : enrôlez un deuxième hyperviseur (Administration → Nœuds).", true);
+    dialog(`Envoyer ${esc(name)} vers un autre nœud`, `<div class="field"><label>Destination</label><select id="m-d">${others.map((n) => `<option>${esc(n)}</option>`).join("")}</select></div>
+      <div class="field"><label>Branche</label><select id="m-b">${Object.keys(r.branches).map((b) => `<option ${b === r.head ? "selected" : ""}>${esc(b)}</option>`).join("")}</select></div>
+      <p class="muted" style="margin:0;font-size:12px">Seules les couches qcow2 absentes de la destination sont envoyées. La VM y est créée si elle n'existe pas.</p>`,
+      `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Envoyer</button>`);
+    $("#m-ok").onclick = async () => {
+      const dest = $("#m-d").value, branch = $("#m-b").value; closeDialog(); toast(`Envoi de ${branch} vers ${dest}…`);
+      try {
+        const res = await api("POST", `${url}/push`, { destination: dest, branch });
+        await refreshReal(name, dest);
+        log(v.node, name, `push ${branch} → ${dest}`, "OK", (res.duration_ms / 1000).toFixed(2).replace(".", ",") + " s");
+        toast(`${res.layers_sent} couche(s) envoyée(s) sur ${res.layers_total} (${(res.bytes_sent / 1e6).toFixed(1).replace(".", ",")} Mo) vers ${dest}.`); render();
+      } catch (e) { fail(`push ${branch} → ${dest}`, e); }
+    };
   } else {
-    toast("Sur un dépôt réel, cette action arrive avec les Agents (issues #41 et #44).", true);
+    toast("Sur un dépôt réel, cette action arrive avec les Agents (issue #44).", true);
   }
 }
 

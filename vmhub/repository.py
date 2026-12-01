@@ -437,3 +437,67 @@ class Repository:
         """HEAD (s'il a un commit), toutes les branches et tous les tags : pour `log --all`."""
         revs = ["HEAD"] if self.head_commit() else []
         return revs + list(self.branches().values()) + list(self.tags().values())
+
+    # ---- échange entre dépôts (push / pull / fork)
+
+    def has_commit(self, commit_id: str) -> bool:
+        return _HEX64.match(commit_id) is not None and self._commit_path(commit_id).is_file()
+
+    def store_commit(self, data: dict) -> Commit:
+        """Enregistre un commit reçu d'un autre dépôt, après vérification de son identifiant."""
+        try:
+            commit = Commit(
+                vm=data["vm"],
+                parents=tuple(data["parents"]),
+                author=data["author"],
+                timestamp=data["timestamp"],
+                message=data["message"],
+                disk=data.get("disk"),
+                id=data["id"],
+            )
+        except (KeyError, TypeError) as exc:
+            raise CorruptObjectError("commit reçu incomplet") from exc
+        if not _HEX64.match(commit.id) or commit.compute_id() != commit.id:
+            raise CorruptObjectError(f"commit reçu corrompu : {str(data.get('id'))[:8]}")
+        for parent in commit.parents:
+            if not self.has_commit(parent):
+                raise RefNotFoundError(f"parent manquant pour le commit reçu {commit.id[:8]}")
+        if not self.has_commit(commit.id):
+            content = json.dumps(commit.payload(), indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+            _atomic_write(self._commit_path(commit.id), content)
+        return commit
+
+    def update_branch(self, name: str, commit_id: str) -> None:
+        validate_ref_name(name)
+        if not self.has_commit(commit_id):
+            raise RefNotFoundError(f"commit inconnu : {commit_id[:8]}")
+        self._write_ref("heads", name, commit_id)
+
+    def is_ancestor(self, ancestor: str, descendant: str) -> bool:
+        return any(c.id == ancestor for c in self.log(descendant))
+
+    # ---- remotes (dossiers de dépôts d'un autre nœud, pour vmgit push / pull)
+
+    def remotes(self) -> dict[str, str]:
+        return {
+            sec.removeprefix("remote "): self._config.get(sec, "path")
+            for sec in self._config.sections()
+            if sec.startswith("remote ")
+        }
+
+    def set_remote(self, name: str, path: str | None) -> None:
+        validate_ref_name(name)
+        section = f"remote {name}"
+        if path is None:
+            if not self._config.has_section(section):
+                raise RefNotFoundError(f"remote inconnu : « {name} »")
+            self._config.remove_section(section)
+        else:
+            if self._config.has_section(section):
+                raise RefExistsError(f"le remote « {name} » existe déjà")
+            self._config[section] = {"path": path}
+        lines: list[str] = []
+        for sec in self._config.sections():
+            lines.append(f"[{sec}]")
+            lines.extend(f"{key} = {value}" for key, value in self._config[sec].items())
+        _atomic_write(self.git_dir / "config", "\n".join(lines) + "\n")
