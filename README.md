@@ -472,6 +472,7 @@ usage: vmgit <commande> [options]
 Commandes de base
    init        Met une VM sous contrôle de version
    status      Branche courante et changements non commités
+   start/stop  Démarre ou arrête la VM (stop --force : coupure immédiate)
    commit      Enregistre l'état de la VM
    branch      Liste, crée ou supprime des branches
    checkout    Bascule la VM sur une branche ou un commit

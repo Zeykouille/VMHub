@@ -134,3 +134,17 @@ def test_interface_recoit_la_session(settings):
     c = client_as(settings, "dev")
     html = c.get("/").text
     assert "loadReal()" in html and '"role": "dev"' in html
+
+
+def test_demarrer_arreter_par_api(settings):
+    lecteur = client_as(settings, "lecteur")
+    assert lecteur.post("/api/nodes/srv-test/vms/demo/start", headers=ORIGIN).status_code == 403
+    c = client_as(settings, "dev")
+    r = c.post("/api/nodes/srv-test/vms/demo/start", headers=ORIGIN)
+    assert r.status_code == 200 and r.json()["running"] is True
+    assert c.post("/api/nodes/srv-test/vms/demo/start", headers=ORIGIN).status_code == 409
+    c.post("/api/nodes/srv-test/vms/demo/simulate-write", headers=ORIGIN)
+    r = c.post("/api/nodes/srv-test/vms/demo/commit", json={"message": "x"}, headers=ORIGIN)
+    assert r.status_code == 409 and "arrêtez la VM" in r.json()["error"]["message"]
+    r = c.post("/api/nodes/srv-test/vms/demo/stop", json={}, headers=ORIGIN)
+    assert r.status_code == 200 and r.json()["running"] is False

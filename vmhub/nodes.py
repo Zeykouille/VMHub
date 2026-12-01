@@ -115,6 +115,14 @@ class LocalNode:
 
     # ------------------------------------------------------------------ écriture
 
+    def start(self, name: str, author: str) -> dict:
+        self.vm(name).start(author)
+        return self.summary(name)
+
+    def stop(self, name: str, author: str, force: bool = False) -> dict:
+        self.vm(name).stop(author, force=force)
+        return self.summary(name)
+
     def commit(self, name: str, message: str, author: str) -> dict:
         c = self.vm(name).commit(message, author)
         return {"commit": c.id, "message": c.message}

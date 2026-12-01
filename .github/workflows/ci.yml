@@ -42,3 +42,27 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: vmgit --help
       - run: pytest -v
+
+  libvirt:
+    name: Intégration libvirt (vraie VM KVM)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Activer KVM sur le runner
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: Installer KVM, libvirt et les outils qcow2
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils libvirt-daemon-system python3-libvirt python3-venv
+          sudo systemctl start libvirtd
+          sudo virsh -c qemu:///system version
+      - name: Installer VMHub (Python système, pour python3-libvirt)
+        run: |
+          python3 -m venv --system-site-packages .venv-libvirt
+          .venv-libvirt/bin/pip install -q -e ".[dev]"
+      - name: Test d'intégration avec une vraie VM
+        run: sudo -E env VMHUB_TEST_LIBVIRT=1 .venv-libvirt/bin/pytest -v tests/test_libvirt.py

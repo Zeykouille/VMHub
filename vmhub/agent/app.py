@@ -20,6 +20,10 @@ class AuthorIn(BaseModel):
     author: str
 
 
+class StopIn(AuthorIn):
+    force: bool = False
+
+
 class CommitIn(AuthorIn):
     message: str
 
@@ -64,6 +68,14 @@ def create_agent_app(node: LocalNode) -> FastAPI:
     @app.get(f"{p}/vms/{{vm}}/audit")
     def audit(vm: str):
         return run(lambda: node.audit(vm))
+
+    @app.post(f"{p}/vms/{{vm}}/start")
+    def start(vm: str, body: AuthorIn):
+        return run(lambda: node.start(vm, body.author))
+
+    @app.post(f"{p}/vms/{{vm}}/stop")
+    def stop(vm: str, body: StopIn):
+        return run(lambda: node.stop(vm, body.author, force=body.force))
 
     @app.post(f"{p}/vms/{{vm}}/commit")
     def commit(vm: str, body: CommitIn):
