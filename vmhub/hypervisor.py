@@ -32,6 +32,8 @@ class Hypervisor(Protocol):
     def start(self, vm: str) -> None: ...
     def stop(self, vm: str, force: bool = False) -> None: ...
     def snapshot_external(self, vm: str, new_disk: Path) -> None: ...
+    def export_definition(self, vm: str) -> str | None: ...
+    def import_definition(self, vm: str, definition: str | None, disk: Path) -> None: ...
 
 
 class SimulatedHypervisor:
@@ -92,6 +94,15 @@ class SimulatedHypervisor:
 
         disks.create_overlay(new_disk, self.get_disk(vm))
         self.set_disk(vm, new_disk)
+
+    def export_definition(self, vm: str) -> str | None:
+        return None
+
+    def import_definition(self, vm: str, definition: str | None, disk: Path) -> None:
+        """Déclare une VM reçue (push / pull) ou copiée (fork), arrêtée, sur `disk`."""
+        if self.exists(vm):
+            raise OperationRefusedError(f"une VM « {vm} » existe déjà sur ce nœud")
+        self.define(vm, disk)
 
     def get_disk(self, vm: str) -> Path:
         return Path(self._vm(vm)["disk"])
@@ -228,6 +239,42 @@ class LibvirtHypervisor:
             if backing is not None:
                 node.remove(backing)
             self._conn.defineXML(ET.tostring(inactive, encoding="unicode"))
+
+    def export_definition(self, vm: str) -> str | None:  # pragma: no cover - job CI « libvirt »
+        return self._domain(vm).XMLDesc(self._libvirt.VIR_DOMAIN_XML_INACTIVE)
+
+    def import_definition(self, vm: str, definition: str | None, disk: Path) -> None:  # pragma: no cover
+        """Crée la VM à partir de la définition d'une autre (nom, disque, UUID et adresses MAC renouvelés)."""
+        if self.exists(vm):
+            raise OperationRefusedError(f"une VM « {vm} » existe déjà sur ce nœud")
+        if definition is None:
+            definition = MINIMAL_DOMAIN
+        root = ET.fromstring(definition)
+        root.find("name").text = vm
+        for tag in ("uuid",):
+            node = root.find(tag)
+            if node is not None:
+                root.remove(node)
+        for iface in root.findall("./devices/interface"):
+            mac = iface.find("mac")
+            if mac is not None:
+                iface.remove(mac)  # libvirt en génère une nouvelle : pas de doublon sur le réseau
+        node = self._first_disk(root)
+        node.find("source").set("file", str(Path(disk).resolve()))
+        driver = node.find("driver")
+        if driver is not None:
+            driver.set("type", "qcow2")
+        backing = node.find("backingStore")
+        if backing is not None:
+            node.remove(backing)
+        self._conn.defineXML(ET.tostring(root, encoding="unicode"))
+
+
+MINIMAL_DOMAIN = """<domain type='kvm'><name>vm</name><memory unit='MiB'>1024</memory><vcpu>1</vcpu>
+<os><type arch='x86_64'>hvm</type></os><devices>
+<disk type='file' device='disk'><driver name='qemu' type='qcow2'/><source file='/dev/null'/>
+<target dev='vda' bus='virtio'/></disk>
+<graphics type='vnc' listen='127.0.0.1' autoport='yes'/></devices></domain>"""
 
 
 def open_hypervisor(kind: str, repo_git_dir: Path) -> Hypervisor:
