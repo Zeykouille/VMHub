@@ -12,6 +12,7 @@ renvoie une erreur claire.
 from __future__ import annotations
 
 import difflib
+import os
 import stat
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -83,6 +84,11 @@ class _Snapshot:
 
     def __init__(self, disk: Path):
         guestfs = _guestfs()
+        # Lancé avec « sudo -u vmhub », l'environnement garde le dossier temporaire de l'utilisateur
+        # d'origine (XDG_RUNTIME_DIR), où libguestfs ne peut pas écrire : on l'ignore alors.
+        runtime = os.environ.get("XDG_RUNTIME_DIR")
+        if runtime and not os.access(runtime, os.W_OK):
+            os.environ.pop("XDG_RUNTIME_DIR")
         self.g = guestfs.GuestFS(python_return_dict=True)
         self.g.add_drive_opts(str(disk), readonly=1, format="qcow2")
         try:

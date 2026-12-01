@@ -28,3 +28,4 @@
 | 2026-12-01 | *(membre 1)* | Claude Code (Claude Opus 5.5) | Assistant de développement | — | 1 session | Exemples de journaux réels, vmgit log --graph, commit à chaud (#16, #13, #10) | non disponible | inclus dans l'abonnement | estimé |
 | 2026-12-01 | *(membre 1)* | Claude Code (Claude Opus 5.5) | Assistant de développement | — | 1 session | vmgit diff avec libguestfs, API, interface, test sur un vrai système de fichiers dans la CI (#15) | non disponible | inclus dans l'abonnement | estimé |
 | 2026-12-01 | *(membre 1)* | Claude Code (Claude Opus 5.5) | Assistant de développement | — | 1 session | push / pull entre nœuds, fork instantané, remotes, API et interface (#25, #26) | non disponible | inclus dans l'abonnement | estimé |
+| 2026-12-01 | *(membre 1)* | Claude Code (Claude Opus 5.5) | Assistant de déploiement | — | 1 session | Script d'installation en une commande (agent et server), testé dans la CI | non disponible | inclus dans l'abonnement | estimé |
