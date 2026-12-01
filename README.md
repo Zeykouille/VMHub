@@ -365,9 +365,13 @@ vmgit diff main test-nginx
  - /var/www/html/index.debian.html
 ```
 
-### Push / pull entre nœuds
+### Push / pull entre nœuds et fork (en place)
 
-Comme Git, `push` n'envoie que les couches (commits) que le nœud distant ne possède pas encore. Le transfert se fait directement d'Agent à Agent, à travers le tunnel WireGuard. Le nœud distant reconstruit la chaîne et déclare la VM dans son libvirt.
+- **`push` / `pull`** : comme Git, seuls les commits absents de la destination voyagent, chacun avec son disque figé (une couche qcow2). À l'arrivée, l'en-tête de chaque couche est rattaché aux objets du nœud de destination, le disque est vérifié (`qemu-img check`), puis la branche avance. Si la VM n'existe pas sur la destination, elle y est **créée** à partir de la définition d'origine (nouvel UUID, nouvelles adresses MAC).
+- **Refus** : branche qui a divergé sur la destination (sauf `--force`, réservé aux admins dans l'API), VM en marche ou changements non commités sur la destination.
+- Entre hyperviseurs, c'est le **Server qui relaie les couches** d'un Agent à l'autre à travers WireGuard (`POST …/push`) : les Agents n'ont pas besoin de se faire confiance entre eux. En ligne de commande, `vmgit remote add` / `push` / `pull` fonctionnent avec le dossier de dépôts d'un autre nœud.
+- **`fork`** : copie instantanée d'une VM sur le même nœud. Les disques figés sont **partagés par liens physiques** (aucune copie) ; la nouvelle VM a son propre disque de travail et sa propre définition, puis évolue séparément. Limite : un fork dépend des disques figés de sa VM d'origine, comme un *linked clone*.
+- Validé de bout en bout : deux Agents en TLS mutuel (push complet, push incrémental, fork) et fork sur une vraie VM libvirt dans la CI.
 
 ---
 

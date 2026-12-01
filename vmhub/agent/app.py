@@ -6,10 +6,15 @@ authentifié par son certificat client, et reçoit le nom de l'utilisateur pour 
 
 from __future__ import annotations
 
+import base64
+import json
+import os
+import tempfile
 from collections.abc import Callable
+from pathlib import Path
 
-from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
 from ..errors import VMHubError, http_status
@@ -37,6 +42,22 @@ class CheckoutIn(AuthorIn):
 class RefIn(AuthorIn):
     name: str
     start: str = "HEAD"
+
+
+class HaveIn(BaseModel):
+    ids: list[str]
+
+
+class FinishIn(AuthorIn):
+    branch: str
+    tip: str
+    force: bool = False
+    definition: str | None = None
+
+
+class ForkIn(AuthorIn):
+    name: str
+    rev: str = "HEAD"
 
 
 def create_agent_app(node: LocalNode) -> FastAPI:
@@ -101,6 +122,59 @@ def create_agent_app(node: LocalNode) -> FastAPI:
     @app.post(f"{p}/vms/{{vm}}/tags")
     def create_tag(vm: str, body: RefIn):
         return run(lambda: node.create_tag(vm, body.name, body.start, body.author))
+
+    # ---- échange de couches (push / pull orchestrés par le Server)
+
+    @app.get(f"{p}/vms/{{vm}}/sync/manifest")
+    def manifest(vm: str, ref: str):
+        return run(lambda: node.sync_manifest(vm, ref))
+
+    @app.post(f"{p}/vms/{{vm}}/sync/have")
+    def have(vm: str, body: HaveIn):
+        return run(lambda: {"ids": node.sync_have(vm, body.ids)})
+
+    @app.get(f"{p}/vms/{{vm}}/sync/objects/{{commit}}")
+    def get_object(vm: str, commit: str):
+        return run(
+            lambda: FileResponse(
+                node.vm(vm).object_path(node.vm(vm).repo.resolve(commit)), media_type="application/octet-stream"
+            )
+        )
+
+    @app.put(f"{p}/vms/{{vm}}/sync/objects/{{commit}}")
+    async def put_object(vm: str, commit: str, request: Request):
+        """Reçoit une couche en flux, dans un fichier temporaire du même disque que les dépôts."""
+        try:
+            meta = json.loads(base64.b64decode(request.headers.get("x-vmhub-commit", "")))
+            author = request.headers.get("x-vmhub-author", "inconnu")
+        except ValueError:
+            return JSONResponse(
+                {"error": {"code": "invalid", "message": "métadonnées du commit illisibles"}}, status_code=400
+            )
+        if meta.get("id") != commit:
+            return JSONResponse({"error": {"code": "invalid", "message": "commit incohérent"}}, status_code=400)
+        tmp_dir = node.repos_dir.parent / "tmp"
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=tmp_dir, prefix="couche-")
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                async for chunk in request.stream():
+                    fh.write(chunk)
+            return run(lambda: node.upload_commit(vm, meta, Path(tmp), author))
+        finally:
+            Path(tmp).unlink(missing_ok=True)
+
+    @app.post(f"{p}/vms/{{vm}}/sync/finish")
+    def finish(vm: str, body: FinishIn):
+        return run(
+            lambda: node.sync_finish(
+                vm, body.branch, body.tip, body.author, force=body.force, definition=body.definition
+            )
+        )
+
+    @app.post(f"{p}/vms/{{vm}}/fork")
+    def fork(vm: str, body: ForkIn):
+        return run(lambda: node.fork(vm, body.name, body.rev, body.author))
 
     @app.post(f"{p}/vms/{{vm}}/simulate-write")
     def simulate_write(vm: str, body: AuthorIn):
