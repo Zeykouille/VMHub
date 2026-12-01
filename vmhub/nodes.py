@@ -123,8 +123,8 @@ class LocalNode:
         self.vm(name).stop(author, force=force)
         return self.summary(name)
 
-    def commit(self, name: str, message: str, author: str) -> dict:
-        c = self.vm(name).commit(message, author)
+    def commit(self, name: str, message: str, author: str, live: bool = False) -> dict:
+        c = self.vm(name).commit(message, author, live=live)
         return {"commit": c.id, "message": c.message}
 
     def checkout(self, name: str, rev: str, author: str, force: bool = False) -> dict:

@@ -123,7 +123,7 @@ def test_tag(repo_with_history):
 @pytest.mark.parametrize(
     "args, issue",
     [
-        (["commit", "-m", "x", "--live"], "#10"),
+        (["clone", "node-02:web-01"], "#26"),
         (["fork", "copie"], "#26"),
         (["diff", "main"], "#15"),
         (["ci"], "#28"),

@@ -139,9 +139,58 @@ class VersionedVM:
             raise RefNotFoundError(f"le commit {commit_id[:8]} n'a pas de disque associé")
         return self.objects / commit.disk
 
+    def _label(self) -> str:
+        return self.repo.current_branch() or "HEAD"
+
+    def _pointer(self) -> Path:
+        """Après un commit à chaud, le disque actif a un nom temporaire, noté dans ce fichier."""
+        return self.worktree / f"{self._label()}.active"
+
     def active_disk(self) -> Path:
-        branch = self.repo.current_branch()
-        return self.worktree / (f"{branch}.qcow2" if branch else "HEAD.qcow2")
+        pointer = self._pointer()
+        if pointer.is_file():
+            return self.worktree / pointer.read_text(encoding="utf-8").strip()
+        return self.worktree / f"{self._label()}.qcow2"
+
+    def _object_for(self, path: Path) -> Path | None:
+        """L'objet figé qui est le même fichier (lien physique) que `path`, s'il existe."""
+        for obj in self.objects.glob("*.qcow2"):
+            if os.path.samefile(obj, path):
+                return obj
+        return None
+
+    def _normalize(self) -> None:
+        """VM arrêtée : remet en forme la chaîne laissée par des commits à chaud.
+
+        Pendant un commit à chaud, l'ancien disque actif devient un commit sans changer de nom
+        (il est seulement lié dans objects/). Une fois la VM arrêtée, on fait pointer chaque disque
+        sur les objets, on supprime les anciens noms, et le disque actif reprend son nom normal.
+        """
+        pointer = self._pointer()
+        if not pointer.is_file() or self.hv.is_running(self.repo.vm_name):
+            return
+        active = self.active_disk()
+        changed = True
+        while changed:
+            changed = False
+            for layer in disks.chain(active):
+                backing = layer.backing
+                if backing is not None and backing.parent.resolve() == self.worktree.resolve():
+                    obj = self._object_for(backing)
+                    if obj is None:
+                        raise VMHubError(
+                            f"chaîne incohérente : {backing.name} n'est pas un commit connu (« vmgit fsck »)"
+                        )
+                    disks.set_backing(layer.path, obj)
+                    changed = True
+                    break
+        for alias in self.worktree.glob(f"{self._label()}*.qcow2"):
+            if alias != active and self._object_for(alias) is not None:
+                alias.unlink()
+        canonical = self.worktree / f"{self._label()}.qcow2"
+        os.replace(active, canonical)
+        pointer.unlink()
+        self.hv.set_disk(self.repo.vm_name, canonical)
 
     def _ensure_stopped(self, what: str) -> None:
         if self.hv.is_running(self.repo.vm_name):
@@ -167,14 +216,23 @@ class VersionedVM:
     def stop(self, author: str, force: bool = False) -> None:
         with self._audited("stop", author, force=force or None):
             self.hv.stop(self.repo.vm_name, force=force)
+            self._normalize()
 
     # ------------------------------------------------------------------ commit
 
-    def commit(self, message: str, author: str) -> Commit:
+    def commit(self, message: str, author: str, live: bool = False) -> Commit:
         if not message.strip():
             raise OperationRefusedError("le message de commit ne peut pas être vide")
+        running = self.hv.is_running(self.repo.vm_name)
+        if running and live:
+            return self._commit_live(message, author)
         with self._audited("commit", author) as extra:
-            self._ensure_stopped("commit (le commit à chaud arrive avec l'issue #10)")
+            if running:
+                raise OperationRefusedError(
+                    f"arrêtez la VM « {self.repo.vm_name} » avant de faire un commit, "
+                    "ou utilisez le commit à chaud (--live)"
+                )
+            self._normalize()
             active = self.active_disk()
             if not active.exists():
                 raise VMHubError(f"disque actif introuvable : {active.name} (lancez « vmgit fsck »)")
@@ -192,6 +250,25 @@ class VersionedVM:
                 os.replace(obj, active)
                 raise
             extra["commit"] = commit.id[:8]
+        return commit
+
+    def _commit_live(self, message: str, author: str) -> Commit:
+        """Commit à chaud : snapshot externe, la VM continue sur un nouveau disque sans s'arrêter."""
+        with self._audited("commit", author, live=True) as extra:
+            active = self.active_disk()
+            if not disks.has_changes(active):
+                raise OperationRefusedError("rien à commiter : le disque n'a pas changé depuis le dernier commit")
+            new = self.worktree / f"{self._label()}.{uuid.uuid4().hex[:8]}.qcow2"
+            start = time.monotonic()
+            self.hv.snapshot_external(self.repo.vm_name, new)
+            # À partir d'ici, la VM écrit dans `new` : l'ancien disque actif ne bouge plus.
+            _atomic_pointer(self._pointer(), new.name)
+            obj = self.objects / f"{uuid.uuid4().hex}.qcow2"
+            os.link(active, obj)  # même fichier, sans copie : il devient le disque figé du commit
+            disks.freeze(obj)
+            commit = self.repo.create_commit(message, author=author, disk=obj.name)
+            extra["commit"] = commit.id[:8]
+            extra["duration_ms"] = round((time.monotonic() - start) * 1000)
         return commit
 
     # ------------------------------------------------------------------ branches
@@ -218,6 +295,7 @@ class VersionedVM:
         start = time.monotonic()
         with self._audited("checkout", author, target=rev, force=force or None) as extra:
             self._ensure_stopped("checkout")
+            self._normalize()
             current_branch = self.repo.current_branch()
             if rev == current_branch:
                 raise OperationRefusedError(f"la VM est déjà sur la branche « {rev} »")
@@ -251,6 +329,7 @@ class VersionedVM:
     def fsck(self) -> list[str]:
         """Vérifie toute la chaîne : objets présents, en lecture seule, sains, et branches cohérentes."""
         problems: list[str] = []
+        self._normalize()
         for cid in self.repo.all_commit_ids():
             try:
                 obj = self.object_path(cid)
@@ -264,14 +343,14 @@ class VersionedVM:
                 problems.append(f"commit {cid[:8]} : {exc.message}")
         refs = dict(self.repo.branches())
         for name, cid in refs.items():
-            active = self.worktree / f"{name}.qcow2"
+            active = self.active_disk() if name == self.repo.current_branch() else self.worktree / f"{name}.qcow2"
             try:
                 if not active.exists():
                     problems.append(f"branche {name} : disque actif manquant")
                     continue
                 backing = disks.info(active).backing
                 expected = self.object_path(cid)
-                if backing is None or backing.resolve() != expected.resolve():
+                if backing is None or not backing.exists() or not os.path.samefile(backing, expected):
                     problems.append(f"branche {name} : le disque actif ne s'appuie pas sur le commit {cid[:8]}")
                 disks.chain(active)
             except VMHubError as exc:
@@ -280,3 +359,9 @@ class VersionedVM:
             "fsck", "ok" if not problems else "problèmes", user=None, vm=self.repo.vm_name, problems=len(problems)
         )
         return problems
+
+
+def _atomic_pointer(path: Path, value: str) -> None:
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(value + "\n", encoding="utf-8")
+    os.replace(tmp, path)

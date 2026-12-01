@@ -21,6 +21,7 @@ import typer
 
 from . import __version__
 from .errors import VMHubError
+from .graph import render_graph
 from .repository import Repository
 from .versioned_vm import VersionedVM
 
@@ -142,11 +143,9 @@ def commit(
     message: Annotated[str, typer.Option("--message", "-m", help="Message du commit.")],
     live: Annotated[bool, typer.Option("--live", help="Commit à chaud, VM allumée.")] = False,
 ) -> None:
-    """Enregistre l'état de la VM (VM arrêtée)."""
-    if live:
-        _not_implemented("commit --live", 10)
+    """Enregistre l'état de la VM (arrêtée, ou en marche avec --live)."""
     vmv = _vm()
-    c = vmv.commit(message, _author())
+    c = vmv.commit(message, _author(), live=live)
     typer.echo(f"[{vmv.repo.current_branch() or 'HEAD détaché'} {c.short_id}] {c.message.splitlines()[0]}")
 
 
@@ -205,25 +204,37 @@ def fsck() -> None:
 def log(
     rev: Annotated[str, typer.Argument(help="Point de départ de l'historique.")] = "HEAD",
     oneline: Annotated[bool, typer.Option("--oneline", help="Une ligne par commit.")] = False,
+    graph: Annotated[
+        bool, typer.Option("--graph", help="Dessine l'arbre des branches (une ligne par commit).")
+    ] = False,
+    all_refs: Annotated[
+        bool, typer.Option("--all", help="Toutes les branches et tous les tags, pas seulement HEAD.")
+    ] = False,
     as_json: Annotated[bool, typer.Option("--json", help="Sortie JSON (pour l'API).")] = False,
     limit: Annotated[int | None, typer.Option("-n", help="Nombre maximum de commits.")] = None,
 ) -> None:
-    """Affiche l'historique."""
+    """Affiche l'historique (--graph --all : arbre de toutes les branches)."""
     repo = _repo()
-    commits = repo.log(rev, limit=limit)
+    commits = repo.log(repo.all_refs_revs() if all_refs else rev, limit=limit)
     if as_json:
         typer.echo(json.dumps([{"id": c.id, **c.payload()} for c in commits], indent=2, ensure_ascii=False))
         return
     deco = repo.decorations()
     head = repo.head_commit()
     current = repo.current_branch()
-    for c in commits:
-        labels = []
-        for label in deco.get(c.id, []):
-            labels.append(f"HEAD -> {label}" if label == current and c.id == head else label)
+
+    def decorations(c) -> str:
+        labels = [f"HEAD -> {x}" if x == current and c.id == head else x for x in deco.get(c.id, [])]
         if c.id == head and current is None:
             labels.insert(0, "HEAD")
-        suffix = f" ({', '.join(labels)})" if labels else ""
+        return f" ({', '.join(labels)})" if labels else ""
+
+    if graph:
+        for line in render_graph(commits, lambda c: f"{c.short_id}{decorations(c)} {c.message.splitlines()[0]}"):
+            typer.echo(line)
+        return
+    for c in commits:
+        suffix = decorations(c)
         if oneline:
             typer.echo(f"{c.short_id}{suffix} {c.message.splitlines()[0]}")
         else:
