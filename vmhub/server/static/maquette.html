@@ -646,9 +646,9 @@ async function realAct(a, v, el) {
   } else if (a === "simwrite") {
     try { await api("POST", `${url}/simulate-write`); await done("écriture simulée dans le disque", "1 Mo écrit dans le disque actif : la VM a maintenant des changements non commités."); } catch (e) { fail("écriture simulée", e); }
   } else if (a === "commit") {
-    dialog(`Commit de ${esc(name)}`, `<div class="field"><label>Message</label><input class="input" id="m-msg" value="Mise à jour de la configuration"></div><p class="muted" style="margin:0;font-size:12px">Commit à froid : la VM doit être arrêtée (le commit à chaud arrive avec l'issue #10).</p>`,
+    dialog(`Commit de ${esc(name)}`, `<div class="field"><label>Message</label><input class="input" id="m-msg" value="Mise à jour de la configuration"></div><p class="muted" style="margin:0;font-size:12px">${v.status === "on" ? "La VM est en marche : <b>commit à chaud</b> (snapshot externe), elle continue de tourner." : "La VM est arrêtée : commit à froid."}</p>`,
       `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Commiter</button>`);
-    $("#m-ok").onclick = async () => { closeDialog(); try { const r = await api("POST", `${url}/commit`, { message: $("#m-msg").value }); await done(`commit ${r.commit.slice(0, 7)}`, `Commit ${r.commit.slice(0, 7)} créé : le disque actif est figé en lecture seule.`); } catch (e) { fail("commit", e); } };
+    $("#m-ok").onclick = async () => { closeDialog(); try { const r = await api("POST", `${url}/commit`, { message: $("#m-msg").value, live: v.status === "on" }); await done(`commit ${r.commit.slice(0, 7)}`, `Commit ${r.commit.slice(0, 7)} créé : le disque actif est figé en lecture seule.`); } catch (e) { fail("commit", e); } };
   } else if (a === "checkout") {
     const rev = el.dataset.rev;
     const go = async (force) => {

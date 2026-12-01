@@ -1,0 +1,9 @@
+{"ts":"2026-11-30T14:57:17Z","user":"demo","action":"init","result":"ok","vm":"vmhub-demo","commit":"e23f89f5"}
+{"ts":"2026-11-30T14:57:18Z","user":"alice","action":"commit","result":"ok","vm":"vmhub-demo","commit":"3054be7d"}
+{"ts":"2026-11-30T14:57:18Z","user":"alice","action":"commit","result":"ok","vm":"vmhub-demo","commit":"ffe06c5b"}
+{"ts":"2026-11-30T14:57:19Z","user":"demo","action":"branch.create","result":"ok","vm":"vmhub-demo","branch":"test-maj"}
+{"ts":"2026-11-30T14:57:19Z","user":"demo","action":"checkout","result":"ok","vm":"vmhub-demo","target":"test-maj","commit":"3054be7d","duration_ms":11}
+{"ts":"2026-11-30T14:57:19Z","user":"bob","action":"commit","result":"ok","vm":"vmhub-demo","commit":"64b00df7"}
+{"ts":"2026-11-30T14:57:19Z","user":"bob","action":"commit","result":"ok","vm":"vmhub-demo","commit":"557849da"}
+{"ts":"2026-11-30T14:57:20Z","user":"demo","action":"checkout","result":"ok","vm":"vmhub-demo","target":"main","commit":"ffe06c5b","duration_ms":13}
+{"ts":"2026-11-30T14:57:20Z","user":null,"action":"fsck","result":"ok","vm":"vmhub-demo","problems":0}
