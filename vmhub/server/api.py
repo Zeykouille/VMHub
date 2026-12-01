@@ -42,6 +42,10 @@ class RefIn(BaseModel):
     start: str = "HEAD"
 
 
+class StopIn(BaseModel):
+    force: bool = False
+
+
 class EnrollIn(BaseModel):
     token: str
     name: str
@@ -137,6 +141,16 @@ def install_api(
         return err or run(lambda: node_of(node).audit(vm))
 
     # ------------------------------------------------------------------ écriture
+
+    @app.post(base + "/start")
+    def start(request: Request, node: str, vm: str):
+        s, err = auth(request, "dev", "start", vm, node)
+        return err or run(lambda: node_of(node).start(vm, s["username"]))
+
+    @app.post(base + "/stop")
+    def stop(request: Request, node: str, vm: str, body: StopIn):
+        s, err = auth(request, "dev", "stop --force" if body.force else "stop", vm, node)
+        return err or run(lambda: node_of(node).stop(vm, s["username"], force=body.force))
 
     @app.post(base + "/commit")
     def commit(request: Request, node: str, vm: str, body: CommitIn):

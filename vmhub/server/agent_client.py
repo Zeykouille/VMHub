@@ -68,6 +68,12 @@ class AgentNode:
     def audit(self, name: str) -> dict:
         return self._call("GET", f"{self._vm(name)}/audit")
 
+    def start(self, name: str, author: str) -> dict:
+        return self._call("POST", f"{self._vm(name)}/start", json={"author": author})
+
+    def stop(self, name: str, author: str, force: bool = False) -> dict:
+        return self._call("POST", f"{self._vm(name)}/stop", json={"author": author, "force": force})
+
     def commit(self, name: str, message: str, author: str) -> dict:
         return self._call("POST", f"{self._vm(name)}/commit", json={"message": message, "author": author})
 
