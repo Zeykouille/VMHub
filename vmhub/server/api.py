@@ -10,14 +10,16 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from ..audit import AuditLog
-from ..errors import RefNotFoundError, VMHubError, http_status
+from ..errors import OperationRefusedError, RefNotFoundError, VMHubError, http_status
 from ..pki import CertificateAuthority, fingerprint
+from ..transfer import transfer
 from . import security as sec
 from .db import Database
 
@@ -43,6 +45,17 @@ class RefIn(BaseModel):
     start: str = "HEAD"
 
 
+class PushIn(BaseModel):
+    destination: str
+    branch: str
+    force: bool = False
+
+
+class ForkIn(BaseModel):
+    name: str
+    rev: str = "HEAD"
+
+
 class StopIn(BaseModel):
     force: bool = False
 
@@ -66,6 +79,7 @@ def install_api(
     audit: AuditLog,
     current: Callable,
     client_ip: Callable,
+    tmp_dir: Path | None = None,
 ) -> None:
     def auth(request: Request, minimum: str, action: str, vm: str | None = None, node: str | None = None):
         """Renvoie (session, None) ou (None, réponse d'erreur)."""
@@ -185,6 +199,48 @@ def install_api(
     def create_tag(request: Request, node: str, vm: str, body: RefIn):
         s, err = auth(request, "dev", "tag.create", vm, node)
         return err or run(lambda: node_of(node).create_tag(vm, body.name, body.start, s["username"]))
+
+    @app.post(base + "/push")
+    def push(request: Request, node: str, vm: str, body: PushIn):
+        """Envoie une branche de la VM vers un autre nœud : seules les couches manquantes voyagent."""
+        s, err = auth(request, "admin" if body.force else "dev", "push --force" if body.force else "push", vm, node)
+        if err:
+            return err
+
+        def do():
+            if body.destination == node:
+                raise OperationRefusedError("choisissez un autre nœud comme destination")
+            if tmp_dir:
+                tmp_dir.mkdir(parents=True, exist_ok=True)
+            result = transfer(
+                node_of(node),
+                node_of(body.destination),
+                vm,
+                body.branch,
+                s["username"],
+                force=body.force,
+                tmp_dir=tmp_dir,
+            )
+            audit.write(
+                "push",
+                "ok",
+                user=s["username"],
+                ip=client_ip(request),
+                node=node,
+                vm=vm,
+                destination=body.destination,
+                branch=body.branch,
+                layers_sent=result["layers_sent"],
+                bytes_sent=result["bytes_sent"],
+            )
+            return result
+
+        return run(do)
+
+    @app.post(base + "/fork")
+    def fork(request: Request, node: str, vm: str, body: ForkIn):
+        s, err = auth(request, "dev", "fork", vm, node)
+        return err or run(lambda: node_of(node).fork(vm, body.name, body.rev, s["username"]))
 
     @app.post(base + "/simulate-write")
     def simulate_write(request: Request, node: str, vm: str):

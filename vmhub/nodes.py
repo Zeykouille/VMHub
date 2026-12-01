@@ -10,22 +10,36 @@ l'API du Server ne fait pas la différence entre un nœud local et un nœud dist
 
 from __future__ import annotations
 
+import os
+import re
+import shutil
 import subprocess
 from pathlib import Path
 
 from . import disks
-from .errors import OperationRefusedError, RefNotFoundError, VMHubError
+from .errors import CorruptObjectError, InvalidRefNameError, OperationRefusedError, RefNotFoundError, VMHubError
 from .hypervisor import SimulatedHypervisor
 from .repository import VMGIT_DIR, Repository
 from .versioned_vm import VersionedVM
+
+VM_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+OBJECT_NAME = re.compile(r"^[0-9a-f]{32}\.qcow2$")
+
+
+def check_vm_name(name: str) -> str:
+    if not VM_NAME.match(name):
+        raise InvalidRefNameError(f"nom de VM invalide : « {name} » (lettres, chiffres, . _ -)")
+    return name
 
 
 class LocalNode:
     kind = "local"
 
-    def __init__(self, name: str, repos_dir: Path):
+    def __init__(self, name: str, repos_dir: Path, hypervisor: str | None = None):
         self.name = name
         self.repos_dir = Path(repos_dir)
+        # hyperviseur des VM reçues (push) ou créées ici ; « simulation » pour la démonstration et les tests
+        self.hypervisor = hypervisor or os.environ.get("VMHUB_HYPERVISOR", "libvirt")
 
     # ------------------------------------------------------------------ accès
 
@@ -34,10 +48,13 @@ class LocalNode:
             return []
         return sorted(p.name for p in self.repos_dir.iterdir() if (p / VMGIT_DIR / "HEAD").is_file())
 
+    def _root(self, name: str) -> Path:
+        return self.repos_dir / name
+
     def vm(self, name: str) -> VersionedVM:
         if name not in self.vm_names():
             raise RefNotFoundError(f"VM inconnue sur {self.name} : « {name} »")
-        return VersionedVM(Repository(self.repos_dir / name))
+        return VersionedVM(Repository(self._root(name)))
 
     def summary(self, name: str) -> dict:
         vmv = self.vm(name)
@@ -164,3 +181,146 @@ class LocalNode:
             raise VMHubError("écriture simulée impossible (qemu-io)")
         vmv.audit.write("simulation.ecriture", "ok", user=author, vm=name, disk=disk.name)
         return self.summary(name)
+
+    # ------------------------------------------------------------------ échange entre nœuds (push / pull)
+
+    def sync_manifest(self, name: str, ref: str) -> dict:
+        """Tout ce qu'il faut pour reproduire la branche `ref` ailleurs : commits (racine d'abord) et définition."""
+        vmv = self.vm(name)
+        repo = vmv.repo
+        tip = repo.resolve(ref)
+        commits = []
+        for c in reversed(repo.log(tip)):
+            commits.append({"id": c.id, **c.payload(), "size": vmv.object_path(c.id).stat().st_size})
+        return {
+            "vm": name,
+            "branch": ref if ref in repo.branches() else None,
+            "tip": tip,
+            "commits": commits,
+            "definition": vmv.hv.export_definition(name) if vmv.hv.exists(name) else None,
+        }
+
+    def sync_have(self, name: str, ids: list[str]) -> list[str]:
+        """Parmi `ids`, les commits déjà présents ici (rien à transférer pour eux)."""
+        if name not in self.vm_names():
+            return []
+        repo = Repository(self._root(name))
+        return [i for i in ids if repo.has_commit(i)]
+
+    def download_object(self, name: str, commit_id: str, dest: Path) -> None:
+        shutil.copyfile(self.vm(name).object_path(commit_id), dest)
+
+    def upload_commit(self, name: str, commit: dict, src: Path, author: str) -> dict:
+        """Reçoit un commit et son disque figé ; le parent doit déjà être présent."""
+        check_vm_name(name)
+        root = self._root(name)
+        if not (root / ".vmgit" / "HEAD").is_file():
+            Repository.init(root, name, hypervisor=self.hypervisor)
+        repo = Repository(root)
+        if repo.has_commit(commit["id"]):
+            return {"commit": commit["id"], "imported": False}
+        disk = commit.get("disk") or ""
+        if not OBJECT_NAME.match(disk):
+            raise CorruptObjectError("nom de disque reçu invalide")
+        if Path(src).stat().st_size != commit.get("size"):
+            raise CorruptObjectError(f"disque reçu incomplet pour le commit {commit['id'][:8]}")
+        obj = repo.git_dir / "objects" / disk
+        part = obj.with_suffix(".part")
+        shutil.move(str(src), part)
+        try:
+            if commit["parents"]:
+                # l'en-tête pointe encore sur le chemin du nœud d'origine : on le rattache à l'objet local
+                parent = repo.read_commit(commit["parents"][0])
+                disks.set_backing(part, repo.git_dir / "objects" / parent.disk)
+            disks.check(part)
+            os.replace(part, obj)
+            disks.freeze(obj)
+            repo.store_commit({k: v for k, v in commit.items() if k != "size"})
+        except BaseException:
+            part.unlink(missing_ok=True)
+            raise
+        return {"commit": commit["id"], "imported": True}
+
+    def sync_finish(
+        self, name: str, branch: str, tip: str, author: str, force: bool = False, definition: str | None = None
+    ) -> dict:
+        """Fait pointer la branche sur `tip` et prépare la VM (créée ici si elle n'existait pas)."""
+        vmv = self.vm(name)
+        repo = vmv.repo
+        with vmv._audited("reception", author, branch=branch, commit=tip[:8], force=force or None):
+            current = repo.branches().get(branch)
+            if current and current != tip and not repo.is_ancestor(current, tip) and not force:
+                raise OperationRefusedError(
+                    f"la branche « {branch} » a évolué sur {self.name} depuis : elle ne peut pas être écrasée "
+                    "sans forcer (réservé aux admins)"
+                )
+            exists = vmv.hv.exists(name)
+            is_current = repo.current_branch() == branch
+            worktree = repo.git_dir / "worktree" / f"{branch}.qcow2"
+            if exists and is_current:
+                if vmv.hv.is_running(name):
+                    raise OperationRefusedError(
+                        f"arrêtez la VM « {name} » sur {self.name} avant de recevoir la branche"
+                    )
+                vmv._normalize()
+                worktree = vmv.active_disk()
+            if worktree.exists() and disks.has_changes(worktree) and not force:
+                raise OperationRefusedError(
+                    f"la VM « {name} » a des changements non commités sur la branche « {branch} » de {self.name}"
+                )
+            repo.update_branch(branch, tip)
+            worktree.unlink(missing_ok=True)
+            disks.create_overlay(worktree, vmv.object_path(tip))
+            if not exists:
+                if repo.current_branch() != branch:
+                    repo.set_head(branch)
+                vmv.hv.import_definition(name, definition, worktree)
+            elif is_current:
+                vmv.hv.set_disk(name, worktree)
+        return self.summary(name)
+
+    # ------------------------------------------------------------------ fork
+
+    def fork(self, name: str, new_name: str, rev: str, author: str) -> dict:
+        """Copie instantanée : la nouvelle VM partage les disques figés (liens physiques, aucune copie)."""
+        check_vm_name(new_name)
+        if new_name in self.vm_names():
+            raise OperationRefusedError(f"une VM « {new_name} » existe déjà sur {self.name}")
+        src = self.vm(name)
+        with src._audited("fork", author, target=new_name):
+            if src.hv.exists(new_name):
+                raise OperationRefusedError(f"une VM « {new_name} » existe déjà sur {self.name}")
+            tip = src.repo.resolve(rev)
+            root = self.repos_dir / new_name
+            repo = Repository.init(root, new_name, hypervisor=src.repo.hypervisor_kind)
+            try:
+                for c in reversed(src.repo.log(tip)):
+                    os.link(src.object_path(c.id), repo.git_dir / "objects" / c.disk)
+                    repo.store_commit({"id": c.id, **c.payload()})
+                repo.update_branch("main", tip)
+                worktree = repo.git_dir / "worktree" / "main.qcow2"
+                disks.create_overlay(worktree, repo.git_dir / "objects" / src.repo.read_commit(tip).disk)
+                dst = VersionedVM(repo)
+                dst.hv.import_definition(new_name, src.hv.export_definition(name), worktree)
+                dst.audit.write("fork", "ok", user=author, vm=new_name, source=name, commit=tip[:8])
+            except BaseException:
+                shutil.rmtree(root, ignore_errors=True)
+                raise
+        return self.summary(new_name)
+
+
+class SingleRepoNode(LocalNode):
+    """Un seul dépôt, où qu'il soit sur le disque : utilisé par la commande vmgit (push / pull)."""
+
+    def __init__(self, repo: Repository):
+        super().__init__("local", repo.root.parent, hypervisor=repo.hypervisor_kind)
+        self.repo_root = repo.root
+        self.vm_name = repo.vm_name
+
+    def _root(self, name: str) -> Path:
+        if name != self.vm_name:
+            raise RefNotFoundError(f"ce dépôt versionne « {self.vm_name} », pas « {name} »")
+        return self.repo_root
+
+    def vm_names(self) -> list[str]:
+        return [self.vm_name]

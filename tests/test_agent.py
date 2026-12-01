@@ -46,8 +46,8 @@ def new_token(settings, node):
 
 
 class AgentThread:
-    def __init__(self, base, port):
-        node = LocalNode("node-01", base / "repos")
+    def __init__(self, base, port, name="node-01"):
+        node = LocalNode(name, base / "repos", hypervisor="simulation")
         config = uvicorn.Config(
             create_agent_app(node), host="127.0.0.1", port=port, log_level="error", **ssl_options(base)
         )
@@ -141,3 +141,36 @@ def test_noeud_injoignable(env):
     assert data["nodes"][0]["name"] == "node-01" and data["nodes"][0]["status"] == "injoignable"
     r = admin.get("/api/nodes/node-01/vms/web-01")
     assert r.status_code == 503 and "injoignable" in r.json()["error"]["message"]
+
+
+def test_push_et_fork_entre_deux_agents(env, tmp_path):
+    settings, anonymous, admin, base1, port1 = env
+    base2, port2 = tmp_path / "agent2", free_port()
+    enroll("https://testserver", new_token(settings, "node-02"), "node-02", f"127.0.0.1:{port2}", base2, http=anonymous)
+    with AgentThread(base1, port1, "node-01"), AgentThread(base2, port2, "node-02"):
+        url = "/api/nodes/node-01/vms/web-01"
+        admin.post(f"{url}/simulate-write", headers=ORIGIN)
+        admin.post(f"{url}/commit", json={"message": "avant l'envoi"}, headers=ORIGIN)
+
+        r = admin.post(f"{url}/push", json={"destination": "node-02", "branch": "main"}, headers=ORIGIN)
+        assert r.status_code == 200, r.text
+        assert (r.json()["layers_total"], r.json()["layers_sent"]) == (2, 2) and r.json()["bytes_sent"] > 0
+        data = admin.get("/api/vms").json()
+        assert {(v["node"], v["name"]) for v in data["vms"]} == {("node-01", "web-01"), ("node-02", "web-01")}
+        remote = admin.get("/api/nodes/node-02/vms/web-01").json()
+        assert remote["commits"][0]["message"] == "avant l'envoi" and remote["dirty"] is False
+
+        # rien de nouveau : aucune couche ne voyage
+        r = admin.post(f"{url}/push", json={"destination": "node-02", "branch": "main"}, headers=ORIGIN)
+        assert r.json()["layers_sent"] == 0
+
+        # fork instantané sur node-01
+        r = admin.post(f"{url}/fork", json={"name": "web-01-copie"}, headers=ORIGIN)
+        assert r.status_code == 200 and r.json()["name"] == "web-01-copie"
+        assert admin.get("/api/nodes/node-01/vms/web-01-copie").json()["commits"][0]["message"] == "avant l'envoi"
+
+        # erreurs claires
+        bad = admin.post(f"{url}/push", json={"destination": "node-01", "branch": "main"}, headers=ORIGIN)
+        assert bad.status_code == 409
+        bad = admin.post(f"{url}/push", json={"destination": "inconnu", "branch": "main"}, headers=ORIGIN)
+        assert bad.status_code == 404

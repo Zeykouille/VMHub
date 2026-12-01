@@ -124,8 +124,8 @@ def test_tag(repo_with_history):
     "args, issue",
     [
         (["clone", "node-02:web-01"], "#26"),
-        (["fork", "copie"], "#26"),
-        (["pull", "node-02", "main"], "#25"),
+        (["bisect"], "#30"),
+        (["rewind"], "#29"),
         (["ci"], "#28"),
     ],
 )
@@ -148,3 +148,32 @@ def test_sous_commande_externe(tmp_path):
 def test_commande_inconnue(tmp_path):
     result = vmgit("nexistepas", cwd=tmp_path)
     assert result.returncode == 2
+
+
+@needs_qemu
+def test_remote_push_pull_fork(tmp_path):
+    disk = make_disk(tmp_path / "vm.qcow2")
+    assert (
+        vmgit("init", "web", "a/web", "--hypervisor", "simulation", "--disk", str(disk), cwd=tmp_path).returncode == 0
+    )
+    repo = tmp_path / "a" / "web"
+    subprocess.run(
+        ["qemu-io", "-c", "write -P 0x11 0 64k", str(repo / ".vmgit/worktree/main.qcow2")],
+        check=True,
+        capture_output=True,
+    )
+    assert vmgit("commit", "-m", "nginx", cwd=repo).returncode == 0
+
+    (tmp_path / "b").mkdir()
+    assert vmgit("remote", "add", "node-02", str(tmp_path / "b"), cwd=repo).returncode == 0
+    assert "node-02" in vmgit("remote", cwd=repo).stdout
+    r = vmgit("push", "node-02", cwd=repo)
+    assert r.returncode == 0, r.stderr
+    assert "2 couche(s) envoyée(s) sur 2" in r.stdout
+    assert "1 couche" not in vmgit("push", "node-02", cwd=repo).stdout  # rien de nouveau
+    assert "0 couche(s) envoyée(s)" in vmgit("push", "node-02", cwd=repo).stdout
+    assert (tmp_path / "b" / "web" / ".vmgit" / "HEAD").is_file()
+
+    r = vmgit("fork", "web-copie", cwd=repo)
+    assert r.returncode == 0 and "sans copie" in r.stdout
+    assert vmgit("log", "--oneline", cwd=tmp_path / "a" / "web-copie").stdout.count("\n") == 2
