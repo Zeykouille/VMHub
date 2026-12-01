@@ -84,13 +84,16 @@ En ligne sur **https://vmhub.145-241-168-34.sslip.io**. Le serveur héberge d'au
 
 ### Mettre à jour
 
+Avec le script d'installation (il conserve comptes, dépôts, clés et configuration) :
+
 ```bash
-pip wheel --no-deps -w dist .                       # sur un poste de développement
-scp dist/vmhub-0.1.0-py3-none-any.whl b1:/tmp/
-ssh b1 'sudo install -o vmhub -g vmhub -m 644 /tmp/vmhub-0.1.0-py3-none-any.whl /opt/vmhub/ \
-  && sudo -u vmhub /opt/vmhub/venv/bin/pip install --force-reinstall --no-deps /opt/vmhub/vmhub-0.1.0-py3-none-any.whl \
-  && sudo systemctl restart vmhub-server'
+pip wheel --no-deps -w dist .                                  # sur un poste de développement
+ssh b1 'rm -rf /tmp/vmhub-install && mkdir /tmp/vmhub-install'
+scp -r deploy dist/vmhub-0.1.0-py3-none-any.whl b1:/tmp/vmhub-install/
+ssh b1 'sudo bash /tmp/vmhub-install/deploy/install.sh server --wheel /tmp/vmhub-install/vmhub-0.1.0-py3-none-any.whl'
 ```
+
+Par précaution, sauvegarder la base avant : `ssh b1 'sudo -u vmhub cp -p /var/lib/vmhub/vmhub.sqlite /var/lib/vmhub/vmhub.sqlite.$(date +%F)'`.
 
 ### VM de démonstration
 
@@ -105,10 +108,10 @@ ssh b1 'cd /tmp && sudo -u vmhub env VMGIT=/opt/vmhub/venv/bin/vmgit /opt/vmhub/
 Les comptes sont créés par un administrateur, sur le serveur. **Personne ne choisit le mot de passe d'un autre** : la commande affiche un lien d'activation à usage unique (30 minutes), que l'on transmet à la personne concernée.
 
 ```bash
-ssh b1 'sudo -u vmhub env $(sudo cat /etc/vmhub/server.env | xargs) /opt/vmhub/venv/bin/vmhub-server create-user <nom> --role admin'
-ssh b1 'sudo -u vmhub env $(sudo cat /etc/vmhub/server.env | xargs) /opt/vmhub/venv/bin/vmhub-server users'
-ssh b1 'sudo -u vmhub env $(sudo cat /etc/vmhub/server.env | xargs) /opt/vmhub/venv/bin/vmhub-server reset-user <nom>'     # téléphone perdu
-ssh b1 'sudo -u vmhub env $(sudo cat /etc/vmhub/server.env | xargs) /opt/vmhub/venv/bin/vmhub-server disable-user <nom>'
+ssh b1 'sudo -u vmhub env $(sudo cat /etc/vmhub/server.env | xargs) vmhub-server create-user <nom> --role admin'
+ssh b1 'sudo -u vmhub env $(sudo cat /etc/vmhub/server.env | xargs) vmhub-server users'
+ssh b1 'sudo -u vmhub env $(sudo cat /etc/vmhub/server.env | xargs) vmhub-server reset-user <nom>'     # téléphone perdu
+ssh b1 'sudo -u vmhub env $(sudo cat /etc/vmhub/server.env | xargs) vmhub-server disable-user <nom>'
 ```
 
 ## Installer un Agent sur un hyperviseur (node-01, node-02)
@@ -118,7 +121,7 @@ L'Agent tourne sur chaque hyperviseur et n'écoute **que sur son adresse WireGua
 1. **Sur le serveur Oracle**, créer un jeton d'enrôlement à usage unique (30 minutes) :
 
 ```bash
-ssh b1 'sudo -u vmhub env $(sudo cat /etc/vmhub/server.env | xargs) /opt/vmhub/venv/bin/vmhub-server enroll-token node-01'
+ssh b1 'sudo -u vmhub env $(sudo cat /etc/vmhub/server.env | xargs) vmhub-server enroll-token node-01'
 ```
 
 2. **Sur l'hyperviseur**, depuis une copie du dépôt, tout installer et enrôler en une commande (`deploy/install.sh agent ...`, voir le README). Ou, étape par étape : installer VMHub avec `pip install "<wheel>[agent]"`, puis enrôler l'Agent. Sa clé privée est générée sur place et ne quitte jamais la machine ; seule une demande de signature (CSR) est envoyée :
