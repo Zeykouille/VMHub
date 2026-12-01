@@ -12,6 +12,8 @@ Group=vmhub
 # accès à libvirt et à /dev/kvm
 SupplementaryGroups=libvirt kvm
 Environment=VMHUB_AGENT_DIR=/var/lib/vmhub-agent
+# libguestfs (vmgit diff) lance sa propre petite machine d'inspection, sans passer par libvirt
+Environment=LIBGUESTFS_BACKEND=direct
 ExecStart=/opt/vmhub/venv/bin/vmhub-agent run
 Restart=on-failure
 RestartSec=3
@@ -24,9 +26,9 @@ PrivateTmp=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes
-RestrictNamespaces=yes
 LockPersonality=yes
-UMask=0077
+# 0022 : QEMU (utilisateur libvirt-qemu) doit pouvoir traverser les dossiers et lire les disques figés
+UMask=0022
 
 [Install]
 WantedBy=multi-user.target

@@ -67,3 +67,50 @@ jobs:
           .venv-libvirt/bin/pip install -q -e ".[dev]"
       - name: Tests d'intégration (vraie VM KVM, diff libguestfs sur un vrai système de fichiers)
         run: sudo -E env VMHUB_TEST_LIBVIRT=1 LIBGUESTFS_BACKEND=direct .venv-libvirt/bin/pytest -v tests/test_libvirt.py tests/test_diff.py
+
+  installation:
+    name: Installation d'un nœud (deploy/install.sh)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Activer KVM sur le runner
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Installer un hyperviseur en une commande
+        run: sudo deploy/install.sh agent
+      - name: Relancer le script (mise à jour, doit rester sans effet de bord)
+        run: sudo deploy/install.sh agent
+      - name: Versionner et démarrer une vraie VM en tant qu'utilisateur vmhub
+        run: |
+          set -x
+          sudo -u vmhub install -d /var/lib/vmhub-agent/images
+          sudo -u vmhub qemu-img create -q -f qcow2 /var/lib/vmhub-agent/images/demo.qcow2 64M
+          sudo -u vmhub env LIBGUESTFS_BACKEND=direct guestfish -a /var/lib/vmhub-agent/images/demo.qcow2 run : mkfs ext4 /dev/sda
+          cat > /tmp/demo.xml <<'XML'
+          <domain type='kvm'><name>demo</name><memory unit='MiB'>64</memory><vcpu>1</vcpu>
+            <os><type arch='x86_64'>hvm</type></os>
+            <devices><disk type='file' device='disk'><driver name='qemu' type='qcow2'/>
+              <source file='/var/lib/vmhub-agent/images/demo.qcow2'/><target dev='vda' bus='virtio'/></disk></devices>
+          </domain>
+          XML
+          sudo virsh -c qemu:///system define /tmp/demo.xml
+          V="sudo -u vmhub env LIBGUESTFS_BACKEND=direct"
+          $V vmgit init demo /var/lib/vmhub-agent/repos/demo
+          cd /tmp
+          $V vmgit -C /var/lib/vmhub-agent/repos/demo start
+          sudo virsh -c qemu:///system domstate demo | grep -q running
+          $V vmgit -C /var/lib/vmhub-agent/repos/demo stop --force
+          $V vmgit -C /var/lib/vmhub-agent/repos/demo branch essai
+          $V vmgit -C /var/lib/vmhub-agent/repos/demo checkout essai
+          $V vmgit -C /var/lib/vmhub-agent/repos/demo start
+          $V vmgit -C /var/lib/vmhub-agent/repos/demo stop --force
+          $V vmgit -C /var/lib/vmhub-agent/repos/demo diff
+          $V vmgit -C /var/lib/vmhub-agent/repos/demo fsck
+          $V vmgit -C /var/lib/vmhub-agent/repos/demo log --graph --all
+      - name: Installer un serveur en une commande
+        run: |
+          sudo deploy/install.sh server --url https://vmhub.example.org --node-name ci
+          curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8100/login | grep -q 200
+          sudo deploy/install.sh server
