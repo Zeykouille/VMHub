@@ -65,6 +65,10 @@ class AgentNode:
     def layers(self, name: str, commit: str) -> dict:
         return self._call("GET", f"{self._vm(name)}/commits/{quote(commit, safe='')}/layers")
 
+    def diff(self, name: str, rev_from: str, rev_to: str | None = None) -> dict:
+        params = {"rev_from": rev_from} | ({"rev_to": rev_to} if rev_to else {})
+        return self._call("GET", f"{self._vm(name)}/diff", params=params)
+
     def audit(self, name: str) -> dict:
         return self._call("GET", f"{self._vm(name)}/audit")
 

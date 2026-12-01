@@ -125,7 +125,7 @@ def test_tag(repo_with_history):
     [
         (["clone", "node-02:web-01"], "#26"),
         (["fork", "copie"], "#26"),
-        (["diff", "main"], "#15"),
+        (["pull", "node-02", "main"], "#25"),
         (["ci"], "#28"),
     ],
 )

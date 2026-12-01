@@ -324,6 +324,19 @@ class VersionedVM:
             extra["duration_ms"] = round((time.monotonic() - start) * 1000)
         return time.monotonic() - start
 
+    # ------------------------------------------------------------------ diff
+
+    def diff(self, rev_a: str | None = None, rev_b: str | None = None, with_patch: bool = True):
+        """Compare deux commits, ou un commit et la copie de travail (disque actif) si `rev_b` est absent.
+
+        Sans argument : changements non commités (HEAD → copie de travail).
+        """
+        from .diffing import diff_disks
+
+        before = self.object_path(self.repo.resolve(rev_a or "HEAD"))
+        after = self.object_path(self.repo.resolve(rev_b)) if rev_b else self.active_disk()
+        return diff_disks(before, after, with_patch=with_patch)
+
     # ------------------------------------------------------------------ vérification
 
     def fsck(self) -> list[str]:

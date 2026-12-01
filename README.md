@@ -353,6 +353,8 @@ La logique de branches n'existe pas dans libvirt : **elle est entièrement impl�
 
 ### Diff du contenu des VM
 
+`vmgit diff` compare deux commits (`vmgit diff A B`), un commit et la copie de travail (`vmgit diff A`), ou montre les changements non commités (`vmgit diff`). Il s'exécute sur le nœud qui héberge les disques (libguestfs, paquet `python3-guestfs`) ; l'interface l'affiche pour chaque commit par rapport à son parent. Testé sur un vrai système de fichiers ext4 dans la CI.
+
 Le moteur de diff ouvre deux commits **en lecture seule** avec libguestfs, sans démarrer la VM. Il parcourt les deux systèmes de fichiers, compare taille, date et empreinte, puis produit un diff ligne à ligne pour les fichiers texte.
 
 ```

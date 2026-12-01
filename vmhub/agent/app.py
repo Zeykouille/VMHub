@@ -66,6 +66,10 @@ def create_agent_app(node: LocalNode) -> FastAPI:
     def layers(vm: str, commit: str):
         return run(lambda: node.layers(vm, commit))
 
+    @app.get(f"{p}/vms/{{vm}}/diff")
+    def diff(vm: str, rev_from: str = "HEAD", rev_to: str | None = None):
+        return run(lambda: node.diff(vm, rev_from, rev_to))
+
     @app.get(f"{p}/vms/{{vm}}/audit")
     def audit(vm: str):
         return run(lambda: node.audit(vm))
