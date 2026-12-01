@@ -562,6 +562,17 @@ Chaque refus de droits est journalisé dans l'audit du Server ; chaque opératio
 - Chaque connexion, refus, blocage et action d'administration est écrit dans le journal d'audit, avec l'adresse IP réelle du client.
 - Prévu : clés d'accès (passkeys / WebAuthn) en plus du TOTP.
 
+### Page d'administration (en place, rôle Admin)
+
+| Onglet | Contenu | Actions |
+|---|---|---|
+| **Comptes** | Rôle, état, double authentification, codes de secours restants, création, **dernière connexion** (date et IP), échecs récents, blocage | Créer un compte (lien d'activation affiché une seule fois), changer le rôle, réinitialiser (téléphone perdu), désactiver / réactiver, débloquer |
+| **Sessions actives** | Compte, état (connecté ou en attente du code), IP, ouverture, expiration, session en cours | Fermer une session, fermer toutes les sessions d'un compte |
+| **Journal d'audit** | Connexions, refus, blocages, actions d'administration | Filtres par compte, résultat et action |
+| **Nœuds** | Hyperviseurs, état, adresse, empreinte du certificat | Créer un jeton d'enrôlement, retirer un nœud |
+
+Garde-fous : un admin ne peut ni se désactiver, ni se retirer le rôle admin, ni réinitialiser son propre compte ; le **dernier admin actif** ne peut jamais être retiré ; changer le rôle de quelqu'un ferme ses sessions ; les liens d'activation et jetons ne sont jamais journalisés. Chaque action est vérifiée côté Server et écrite dans le journal d'audit.
+
 ### Opérations sensibles
 
 - **Confirmation explicite** pour les opérations destructrices (suppression de VM ou de branche, `gc`, `checkout --force`).

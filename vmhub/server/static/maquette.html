@@ -274,6 +274,9 @@ const I = {
   warn: '<path d="M8 2l6.5 11.5h-13z"/><path d="M8 6.5v3M8 11.5h.01"/>',
   chev: '<path d="M4 6l4 4 4-4"/>',
   diff: '<path d="M8 2.5v6M5 5.5h6M5 12.5h6"/>',
+  shield: '<path d="M8 1.5l5.5 2v4c0 3.5-2.4 6-5.5 7-3.1-1-5.5-3.5-5.5-7v-4z"/><path d="M5.5 8l2 2 3-3.5"/>',
+  users: '<circle cx="6" cy="5" r="2.5"/><path d="M1.5 13.5c0-2.5 2-4 4.5-4s4.5 1.5 4.5 4M11 3a2.5 2.5 0 0 1 0 5M12.5 9.7c1.3.5 2 1.8 2 3.8"/>',
+  key: '<circle cx="5" cy="10.5" r="3"/><path d="M7.2 8.3L13.5 2M11 4.5l2 2M9.5 6l1.5 1.5"/>',
 };
 const ic = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 16 16">${I[n]}</svg>`;
 
@@ -352,13 +355,15 @@ function renderTop() {
   c.push(s.type === "datacenter" ? `<b>Datacenter</b>` : link("Datacenter", { type: "datacenter" }));
   if (s.type === "node") c.push(`<b>${esc(s.name)}</b>`);
   if (s.type === "vm") { const v = vm(s.name); c.push(link(v.node, { type: "node", name: v.node }), `<b>${esc(v.name)}</b>`); }
+  if (s.type === "admin") c.push(`<b>Administration</b>`);
   if (["storage", "network", "templates"].includes(s.type)) c.push(`<b>${{ storage: "Stockage", network: "Réseaux", templates: "Modèles de VM" }[s.type]}</b>`);
   $("#crumbs").innerHTML = c.join('<span class="sep">/</span>');
   let tabs = [];
   if (s.type === "vm") {
     const r = state.repo[s.name];
     tabs = [["Résumé", "pulse"], ["Console", "terminal"], ["Versions", "commit", r ? r.commits.length : 1], ["Branches", "branch", r ? Object.keys(r.branches).length : 1], ["Matériel", "cpu"], ["Journal", "list"]];
-  } else if (s.type === "node") tabs = [["Résumé", "pulse"], ["Machines virtuelles", "vm", state.vms.filter((v) => v.node === s.name).length], ["Stockage", "db"], ["Réseaux", "net"]];
+  } else if (s.type === "admin") tabs = [["Comptes", "users", ADMIN.users ? ADMIN.users.length : undefined], ["Sessions actives", "key", ADMIN.sessions ? ADMIN.sessions.length : undefined], ["Journal d'audit", "list"], ["Nœuds", "server"]];
+  else if (s.type === "node") tabs = [["Résumé", "pulse"], ["Machines virtuelles", "vm", state.vms.filter((v) => v.node === s.name).length], ["Stockage", "db"], ["Réseaux", "net"]];
   const key = s.type, cur = state.tab[key] || (tabs[0] || [])[0];
   $("#unav").innerHTML = tabs.map(([t, icon, n]) => `<div class="tab ${t === cur ? "active" : ""}" data-tab="${key}|${t}"><span class="tab-in">${ic(icon)}${t}${n !== undefined ? ` <span class="Counter">${n}</span>` : ""}</span></div>`).join("");
   $("#unav").style.display = tabs.length ? "flex" : "none";
@@ -380,6 +385,10 @@ function renderTree() {
   h += it("", s.type === "storage", 'data-go="storage"', `${ic("db")}Stockage`);
   h += it("", s.type === "network", 'data-go="network"', `${ic("net")}Réseaux`);
   h += it("", s.type === "templates", 'data-go="templates"', `${ic("tpl")}Modèles de VM`);
+  if (isRealAdmin()) {
+    h += '<div class="side-title">Administration</div>';
+    h += it("", s.type === "admin", 'data-go="admin"', `${ic("shield")}Comptes et sécurité`);
+  }
   $("#tree").innerHTML = h;
 }
 
@@ -668,11 +677,160 @@ async function realAct(a, v, el) {
   }
 }
 
+// ------------------------------------------------------------------ administration (rôle Admin réel)
+const ADMIN = { users: null, sessions: null, audit: null, nodes: null, filters: { user: "", result: "", q: "" } };
+const isRealAdmin = () => !!(window.VMHUB_SESSION && window.VMHUB_SESSION.role === "admin");
+const fmtTs = (t) => t ? new Date(t * 1000).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+function ago(t) {
+  if (!t) return "jamais";
+  const d = Math.round(Date.now() / 1000 - t);
+  if (d < 60) return "à l'instant"; if (d < 3600) return `il y a ${Math.round(d / 60)} min`;
+  if (d < 86400) return `il y a ${Math.round(d / 3600)} h`; return `il y a ${Math.round(d / 86400)} j`;
+}
+const roleLabel = { lecteur: "Lecteur", dev: "Développeur", admin: "Admin" };
+const stateLabel = (u) => u.state === "actif" ? `<span class="Label success">${ic("check")}actif</span>` : u.state === "désactivé" ? `<span class="Label danger">désactivé</span>` : `<span class="Label attention">${esc(u.state)}</span>`;
+
+function viewAdmin(cur) {
+  const intro = {
+    "Comptes": "Comptes, double authentification et dernières connexions. Personne ne choisit le mot de passe d'un autre : un lien d'activation à usage unique est créé.",
+    "Sessions actives": "Qui est connecté, depuis où et jusqu'à quand. Fermer une session déconnecte immédiatement la personne.",
+    "Journal d'audit": "Connexions, refus, blocages et actions d'administration enregistrés par le Server (les opérations sur les VM sont dans l'onglet Journal de chaque VM).",
+    "Nœuds": "Hyperviseurs enrôlés (Agents en TLS mutuel) et création des jetons d'enrôlement.",
+  }[cur];
+  const tools = cur === "Comptes" ? `<button class="btn primary" data-act="adm-create">${ic("plus")}Nouveau compte</button>`
+    : cur === "Nœuds" ? `<button class="btn primary" data-act="adm-token">${ic("plus")}Enrôler un hyperviseur</button>` : "";
+  return `<div class="page-head"><h1>Administration</h1><span class="Label accent">${ic("shield")}réservé aux admins</span></div><div class="sub">${intro}</div>
+    <div class="toolbar">${tools}<div class="spacer"></div><button class="btn" data-act="adm-refresh">${ic("reboot")}Actualiser</button></div><div id="admin-root"><div class="Box Box-body muted">Chargement…</div></div>`;
+}
+
+async function hydrateAdmin(cur) {
+  const root = $("#admin-root"); if (!root) return;
+  try {
+    if (cur === "Comptes") {
+      ADMIN.users = (await api("GET", "/api/admin/users")).users;
+      root.innerHTML = `<table class="tbl"><thead><tr><th>Compte</th><th>Rôle</th><th>État</th><th>Double authentification</th><th>Dernière connexion</th><th>Échecs (15 min)</th><th></th></tr></thead><tbody>${ADMIN.users.map((u) => `
+        <tr><td>${av(u.username, true)} <b>${esc(u.username)}</b>${u.is_me ? ' <span class="Label">vous</span>' : ""}<div class="muted" style="font-size:12px">créé le ${fmtTs(u.created_at)}</div></td>
+        <td><select class="role-select" data-adm-role="${esc(u.username)}" ${u.is_me ? "disabled title=\"Vous ne pouvez pas changer votre propre rôle\"" : ""}>${["lecteur", "dev", "admin"].map((r) => `<option value="${r}" ${r === u.role ? "selected" : ""}>${roleLabel[r]}</option>`).join("")}</select></td>
+        <td>${stateLabel(u)}${u.blocked ? ' <span class="Label danger">bloqué</span>' : ""}</td>
+        <td>${u.mfa ? `${ic("check", "ci-ok")} TOTP · ${u.recovery_codes_left} code(s) de secours` : '<span class="muted">non configurée</span>'}</td>
+        <td>${u.last_login_at ? `${ago(u.last_login_at)}<div class="muted" style="font-size:12px">${fmtTs(u.last_login_at)} · ${esc(u.last_login_ip || "")}</div>` : '<span class="muted">jamais</span>'}</td>
+        <td>${u.recent_failures ? `<span class="${u.blocked ? "ci-err" : ""}">${u.recent_failures}</span>` : "0"}</td>
+        <td style="text-align:right;white-space:nowrap">${u.blocked ? `<button class="btn sm" data-act="adm-unblock" data-user="${esc(u.username)}">Débloquer</button> ` : ""}${u.is_me ? "" : `
+          <button class="btn sm" data-act="adm-reset" data-user="${esc(u.username)}" title="Nouveau mot de passe et nouvelle MFA">Réinitialiser</button>
+          ${u.state === "désactivé" ? `<button class="btn sm" data-act="adm-enable" data-user="${esc(u.username)}">Réactiver</button>` : `<button class="btn sm danger" data-act="adm-disable" data-user="${esc(u.username)}">Désactiver</button>`}`}</td></tr>`).join("")}</tbody></table>`;
+    } else if (cur === "Sessions actives") {
+      ADMIN.sessions = (await api("GET", "/api/admin/sessions")).sessions;
+      root.innerHTML = ADMIN.sessions.length ? `<table class="tbl"><thead><tr><th>Compte</th><th>État</th><th>Adresse IP</th><th>Ouverte</th><th>Expire</th><th></th></tr></thead><tbody>${ADMIN.sessions.map((x) => `
+        <tr><td>${av(x.username, true)} <b>${esc(x.username)}</b> <span class="muted">${roleLabel[x.role]}</span>${x.is_current ? ' <span class="Label accent">session en cours</span>' : ""}</td>
+        <td>${esc(x.stage)}</td><td class="mono">${esc(x.ip || "—")}</td><td>${ago(x.created_at)}<div class="muted" style="font-size:12px">${fmtTs(x.created_at)}</div></td><td>${fmtTs(x.expires_at)}</td>
+        <td style="text-align:right;white-space:nowrap">${x.is_current ? "" : `<button class="btn sm" data-act="adm-kill" data-id="${x.id}" data-user="${esc(x.username)}">Fermer</button> <button class="btn sm danger" data-act="adm-killuser" data-user="${esc(x.username)}" title="Ferme toutes les sessions de ce compte">Tout fermer</button>`}</td></tr>`).join("")}</tbody></table>` : '<div class="Box Box-body muted">Aucune session active.</div>';
+    } else if (cur === "Journal d'audit") {
+      const f = ADMIN.filters, qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
+      ADMIN.audit = (await api("GET", "/api/admin/audit" + (qs ? "?" + qs : ""))).entries;
+      if (!ADMIN.users) ADMIN.users = (await api("GET", "/api/admin/users")).users;
+      root.innerHTML = `<div class="toolbar" style="margin-top:0">
+          <select class="role-select" data-adm-filter="user"><option value="">Tous les comptes</option>${ADMIN.users.map((u) => `<option ${f.user === u.username ? "selected" : ""}>${esc(u.username)}</option>`).join("")}</select>
+          <select class="role-select" data-adm-filter="result"><option value="">Tous les résultats</option>${["ok", "refusé", "bloqué", "erreur"].map((r) => `<option ${f.result === r ? "selected" : ""}>${r}</option>`).join("")}</select>
+          <input class="input" style="width:220px" placeholder="Action (login, admin, agent…)" value="${esc(f.q)}" data-adm-filter="q">
+          <span class="muted">${ADMIN.audit.length} entrée(s)</span></div>
+        <div class="Box">${ADMIN.audit.map((e) => {
+          const ok = e.result === "ok";
+          const details = Object.entries(e).filter(([k]) => !["ts", "user", "action", "result", "ip", "reason"].includes(k)).map(([k, v]) => `${k}=${v}`).join(" · ");
+          return `<div class="Box-row"><span class="when" style="width:130px">${new Date(e.ts).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>${e.user ? av(e.user, true) : ""}<div class="what"><b>${esc(e.user || "anonyme")}</b> · ${esc(e.action)}${details ? ` <span class="muted">${esc(details)}</span>` : ""}${e.reason ? `<div class="muted" style="font-size:12px">${esc(e.reason)}</div>` : ""}</div>
+            <span class="mono muted" style="font-size:12px">${esc(e.ip || "")}</span><span class="Label ${ok ? "success" : "danger"}">${ic(ok ? "check" : "x")}${esc(e.result)}</span></div>`;
+        }).join("") || '<div class="Box-row muted">Aucune entrée pour ces filtres.</div>'}</div>`;
+      document.querySelectorAll("[data-adm-filter]").forEach((el) => {
+        const apply = () => { ADMIN.filters[el.dataset.admFilter] = el.value.trim(); hydrateAdmin(cur); };
+        if (el.tagName === "INPUT") el.onkeydown = (ev) => { if (ev.key === "Enter") apply(); }; else el.onchange = apply;
+      });
+    } else if (cur === "Nœuds") {
+      ADMIN.nodes = (await api("GET", "/api/admin/nodes")).nodes;
+      root.innerHTML = ADMIN.nodes.length ? `<table class="tbl"><thead><tr><th>Nœud</th><th>Type</th><th>État</th><th>Adresse</th><th>Certificat</th><th>Enrôlé</th><th></th></tr></thead><tbody>${ADMIN.nodes.map((n) => `
+        <tr><td>${ic("server")} <b>${esc(n.name)}</b></td><td>${n.kind === "agent" ? "Agent (TLS mutuel)" : "Local (simulation)"}</td>
+        <td>${n.status === "en ligne" ? `<span class="Label success">en ligne · ${n.vms} VM</span>` : `<span class="Label danger" title="${esc(n.error || "")}">injoignable</span>`}</td>
+        <td class="mono">${esc(n.address || "—")}</td><td class="mono">${n.fingerprint ? esc(n.fingerprint) + "…" : "—"}</td><td>${fmtTs(n.enrolled_at)}</td>
+        <td style="text-align:right">${n.kind === "agent" ? `<button class="btn sm danger" data-act="adm-rmnode" data-node="${esc(n.name)}">Retirer</button>` : ""}</td></tr>`).join("")}</tbody></table>` : '<div class="Box Box-body muted">Aucun nœud.</div>';
+    }
+    // le compteur des onglets dépend des données chargées
+    document.querySelectorAll("#unav .tab").forEach((t) => {
+      const name = t.dataset.tab.split("|")[1], n = name === "Comptes" ? ADMIN.users?.length : name === "Sessions actives" ? ADMIN.sessions?.length : undefined;
+      if (n !== undefined && !t.querySelector(".Counter")) t.querySelector(".tab-in").insertAdjacentHTML("beforeend", ` <span class="Counter">${n}</span>`);
+    });
+    root.querySelectorAll("[data-act]").forEach((el) => el.onclick = (e) => { e.stopPropagation(); act(el.dataset.act, el); });
+    root.querySelectorAll("[data-adm-role]").forEach((el) => el.onchange = () => adminAct("adm-role", el));
+  } catch (e) { root.innerHTML = `<div class="flash warn">${ic("warn")}<div>${esc(e.message)}</div></div>`; }
+}
+
+function showSecret(title, intro, value, note) {
+  dialog(title, `<p style="margin-top:0">${intro}</p><div class="secret mono" style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px;word-break:break-all;font-size:12px">${esc(value)}</div>
+    <p class="muted" style="font-size:12px;margin-bottom:0">${note}</p>`,
+    `<button class="btn" id="m-copy">Copier</button><button class="btn primary" onclick="closeDialog()">J'ai copié, fermer</button>`);
+  $("#m-copy").onclick = async () => { try { await navigator.clipboard.writeText(value); toast("Copié dans le presse-papiers."); } catch { toast("Copie impossible : sélectionnez le texte.", true); } };
+}
+
+async function adminAct(a, el) {
+  const user = el && el.dataset ? el.dataset.user : null, cur = state.tab.admin || "Comptes";
+  const after = (msg) => { toast(msg); hydrateAdmin(cur); };
+  const confirmThen = (title, body, label, fn, danger = true) => {
+    dialog(title, body, `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn ${danger ? "danger" : "primary"}" id="m-ok">${label}</button>`);
+    $("#m-ok").onclick = async () => { closeDialog(); try { await fn(); } catch (e) { toast(e.message, true); hydrateAdmin(cur); } };
+  };
+  try {
+    if (a === "adm-refresh") return hydrateAdmin(cur);
+    if (a === "adm-create") {
+      dialog("Nouveau compte", `<div class="field"><label>Nom d'utilisateur</label><input class="input" id="m-u" placeholder="prenom (minuscules)"></div>
+        <div class="field"><label>Rôle</label><select id="m-r"><option value="lecteur">Lecteur — consultation</option><option value="dev" selected>Développeur — commit, checkout, branches</option><option value="admin">Admin — tout, dont l'administration</option></select></div>
+        <p class="muted" style="font-size:12px;margin:0">La personne choisira elle-même son mot de passe et activera sa double authentification avec le lien d'activation.</p>`,
+        `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Créer le compte</button>`);
+      $("#m-ok").onclick = async () => {
+        closeDialog();
+        try { const r = await api("POST", "/api/admin/users", { username: $("#m-u").value, role: $("#m-r").value });
+          showSecret(`Compte « ${esc(r.username)} » créé`, "Transmettez ce <b>lien d'activation</b> à la personne, par un canal privé :", r.setup_link, `Usage unique, valable ${r.expires_in_minutes} minutes. Il ne sera plus affiché.`); hydrateAdmin(cur);
+        } catch (e) { toast(e.message, true); }
+      };
+    } else if (a === "adm-role") {
+      const role = el.value, name = el.dataset.admRole;
+      confirmThen(`Changer le rôle de ${esc(name)}`, `<p style="margin-top:0">Nouveau rôle : <b>${roleLabel[role]}</b>. Ses sessions seront fermées : la personne devra se reconnecter.</p>`, "Changer le rôle",
+        async () => { await api("PATCH", `/api/admin/users/${encodeURIComponent(name)}`, { role }); after(`Rôle de ${name} : ${roleLabel[role]}.`); }, false);
+      $("#overlay").addEventListener("click", () => hydrateAdmin(cur), { once: true });
+    } else if (a === "adm-reset") {
+      confirmThen(`Réinitialiser ${esc(user)}`, `<p style="margin-top:0">Mot de passe, double authentification et codes de secours de <b>${esc(user)}</b> seront effacés, et ses sessions fermées. Un nouveau lien d'activation sera créé (par exemple après la perte d'un téléphone).</p>`, "Réinitialiser",
+        async () => { const r = await api("POST", `/api/admin/users/${encodeURIComponent(user)}/reset`); showSecret(`Compte « ${esc(user)} » réinitialisé`, "Nouveau <b>lien d'activation</b> à transmettre :", r.setup_link, `Usage unique, valable ${r.expires_in_minutes} minutes.`); hydrateAdmin(cur); });
+    } else if (a === "adm-disable") {
+      confirmThen(`Désactiver ${esc(user)}`, `<p style="margin-top:0"><b>${esc(user)}</b> ne pourra plus se connecter et ses sessions seront fermées immédiatement. Le compte peut être réactivé.</p>`, "Désactiver",
+        async () => { await api("POST", `/api/admin/users/${encodeURIComponent(user)}/disable`); after(`${user} est désactivé.`); });
+    } else if (a === "adm-enable") {
+      await api("POST", `/api/admin/users/${encodeURIComponent(user)}/enable`); after(`${user} est réactivé.`);
+    } else if (a === "adm-unblock") {
+      await api("POST", `/api/admin/users/${encodeURIComponent(user)}/unblock`); after(`${user} est débloqué.`);
+    } else if (a === "adm-kill") {
+      await api("DELETE", `/api/admin/sessions/${el.dataset.id}`); after(`Session de ${user} fermée.`);
+    } else if (a === "adm-killuser") {
+      confirmThen(`Fermer les sessions de ${esc(user)}`, `<p style="margin-top:0">Toutes les sessions de <b>${esc(user)}</b> seront fermées : la personne devra se reconnecter (mot de passe + code).</p>`, "Tout fermer",
+        async () => { await api("DELETE", `/api/admin/users/${encodeURIComponent(user)}/sessions`); after(`Sessions de ${user} fermées.`); });
+    } else if (a === "adm-token") {
+      dialog("Enrôler un hyperviseur", `<div class="field"><label>Nom du nœud</label><input class="input" id="m-n" value="node-01"></div><p class="muted" style="font-size:12px;margin:0">Un jeton à usage unique (30 minutes) est créé. La commande est à lancer sur l'hyperviseur.</p>`,
+        `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Créer le jeton</button>`);
+      $("#m-ok").onclick = async () => {
+        closeDialog();
+        try { const r = await api("POST", "/api/admin/nodes/tokens", { node: $("#m-n").value.trim() });
+          showSecret(`Jeton pour « ${esc(r.node)} »`, "Commande à lancer <b>sur l'hyperviseur</b> (remplacez l'adresse WireGuard) :", r.command, `Jeton à usage unique, valable ${r.expires_in_minutes} minutes. Il ne sera plus affiché.`);
+        } catch (e) { toast(e.message, true); }
+      };
+    } else if (a === "adm-rmnode") {
+      const node = el.dataset.node;
+      confirmThen(`Retirer ${esc(node)}`, `<p style="margin-top:0">Le Server n'enverra plus aucun ordre à <b>${esc(node)}</b>. Ses VM ne seront plus visibles. Pour le réintégrer, il faudra un nouveau jeton d'enrôlement.</p>`, "Retirer",
+        async () => { await api("DELETE", `/api/admin/nodes/${encodeURIComponent(node)}`); after(`${node} retiré.`); });
+    }
+  } catch (e) { toast(e.message, true); hydrateAdmin(cur); }
+}
+
 // ------------------------------------------------------------------ actions
 function act(a, el) {
   const s = state.sel, v = s.type === "vm" ? vm(s.name) : null, node = v ? v.node : s.name || "—", target = v ? v.name : node;
   const label = { start: "démarrer", stop: "arrêter", reboot: "redémarrer", commit: "commit", fork: "fork", delete: "supprimer la VM", create: "créer une VM", pool: "créer un pool", net: "créer un réseau", nettoggle: "démarrer / arrêter un réseau", branch: "créer une branche", checkout: "checkout", push: "push", tag: "poser un tag", enroll: "ajouter un nœud" }[a] || a;
   const permKey = { push: "fork", tag: "branch", nettoggle: "net", enroll: "create" }[a] || a;
+  if (a.startsWith("adm-")) return adminAct(a, el);
   if (a === "menu") { state.menu = !state.menu; render(); return; }
   state.menu = false;
   if (v && v.real) return realAct(a, v, el);
@@ -761,7 +919,7 @@ function render() {
   renderTree();
   const s = state.sel;
   $("#main").innerHTML = s.type === "datacenter" ? viewDatacenter() : s.type === "node" ? viewNode(s.name, cur) : s.type === "vm" ? viewVM(s.name, cur)
-    : s.type === "storage" ? viewStorage() : s.type === "network" ? viewNetwork() : viewTemplates();
+    : s.type === "storage" ? viewStorage() : s.type === "network" ? viewNetwork() : s.type === "admin" ? viewAdmin(cur) : viewTemplates();
   document.querySelectorAll("[data-tab]").forEach((el) => el.onclick = () => { const [k, t] = el.dataset.tab.split("|"); state.tab[k] = t; state.selCommit = null; render(); });
   document.querySelectorAll("[data-go]").forEach((el) => el.onclick = () => select({ type: el.dataset.go, name: el.dataset.name }));
   document.querySelectorAll("[data-sel]").forEach((el) => el.onclick = (e) => { e.preventDefault(); select(JSON.parse(el.dataset.sel)); });
@@ -770,6 +928,7 @@ function render() {
   document.querySelectorAll("[data-node]").forEach((el) => { if (!el.dataset.act) el.onclick = (e) => { e.preventDefault(); select({ type: "node", name: el.dataset.node }); }; });
   document.querySelectorAll("[data-commit]").forEach((el) => el.onclick = () => { state.selCommit = el.dataset.commit; render(); });
   if (REAL.on) hydrate();
+  if (s.type === "admin") hydrateAdmin(cur);
 }
 
 $("#role").onchange = (e) => { state.role = e.target.value; toast("Rôle simulé : " + roleName[state.role]); };
@@ -798,6 +957,8 @@ if (window.VMHUB_SESSION) {
   out.innerHTML = '<button class="btn sm" type="submit">Se déconnecter</button>';
   document.querySelector(".top-bar").appendChild(out);
   document.querySelector(".Label.maquette").textContent = "VMHub";
+  state.tasks = state.tasks.filter((t) => t.user === state.user);  // pas d'entrées fictives en vraie session
+  renderTasks();
   loadReal();
 }
 </script>
