@@ -74,8 +74,8 @@ class AgentNode:
     def stop(self, name: str, author: str, force: bool = False) -> dict:
         return self._call("POST", f"{self._vm(name)}/stop", json={"author": author, "force": force})
 
-    def commit(self, name: str, message: str, author: str) -> dict:
-        return self._call("POST", f"{self._vm(name)}/commit", json={"message": message, "author": author})
+    def commit(self, name: str, message: str, author: str, live: bool = False) -> dict:
+        return self._call("POST", f"{self._vm(name)}/commit", json={"message": message, "author": author, "live": live})
 
     def checkout(self, name: str, rev: str, author: str, force: bool = False) -> dict:
         return self._call("POST", f"{self._vm(name)}/checkout", json={"rev": rev, "force": force, "author": author})

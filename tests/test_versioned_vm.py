@@ -231,3 +231,48 @@ def test_demarrer_arreter(vmv):
     vmv.commit("VM arrêtée", "alice")
     actions = [(e["action"], e["result"]) for e in audit(vmv)]
     assert ("start", "ok") in actions and ("start", "refusé") in actions and ("stop", "ok") in actions
+
+
+# ---------------------------------------------------------------- commit à chaud
+
+
+def test_commit_a_chaud(vmv):
+    vmv.start("alice")
+    write(vmv.active_disk(), 0x11)
+    with pytest.raises(OperationRefusedError, match="--live"):
+        vmv.commit("sans --live", "alice")
+
+    c1 = vmv.commit("à chaud 1", "alice", live=True)
+    assert vmv.status().running  # la VM n'a pas été arrêtée
+    assert vmv.active_disk().name.startswith("main.") and vmv.active_disk().name != "main.qcow2"
+    assert vmv.hv.get_disk("debian-lab") == vmv.active_disk().resolve()
+    assert not vmv.status().dirty
+    assert contains(vmv.object_path(c1.id), 0x11)
+
+    write(vmv.active_disk(), 0x22, offset=1 << 20)
+    vmv.commit("à chaud 2", "alice", live=True)
+    with pytest.raises(OperationRefusedError, match="rien à commiter"):
+        vmv.commit("vide", "alice", live=True)
+
+    # à l'arrêt, la chaîne est remise en forme : disque actif au nom normal, parents = objets figés
+    vmv.stop("alice")
+    assert vmv.active_disk().name == "main.qcow2"
+    assert vmv.hv.get_disk("debian-lab").name == "main.qcow2"
+    assert sorted(p.name for p in vmv.worktree.glob("main*")) == ["main.qcow2"]
+    for layer in disks.chain(vmv.active_disk())[1:]:
+        assert layer.path.parent == vmv.objects.resolve() or layer.path.parent == vmv.objects
+    assert vmv.fsck() == []
+    assert [x.message for x in vmv.repo.log()] == ["à chaud 2", "à chaud 1", "Commit initial"]
+    assert contains(vmv.active_disk(), 0x11) and contains(vmv.active_disk(), 0x22, offset=1 << 20)
+
+    # et tout continue normalement ensuite
+    vmv.create_branch("apres", "alice")
+    vmv.checkout("apres", "alice")
+    assert contains(vmv.active_disk(), 0x22, offset=1 << 20)
+
+
+def test_commit_a_chaud_vm_arretee_fait_un_commit_normal(vmv):
+    write(vmv.active_disk())
+    c = vmv.commit("normal", "alice", live=True)
+    assert vmv.active_disk().name == "main.qcow2"
+    assert contains(vmv.object_path(c.id))

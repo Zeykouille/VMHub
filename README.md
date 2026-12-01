@@ -343,7 +343,7 @@ base.qcow2 ← c1.qcow2 ← c2.qcow2 ← [tête active de main]
 | Commande | Action réelle |
 |---|---|
 | `commit` | Le disque actif est figé en lecture seule et devient un commit. Un nouveau disque actif vide est créé au-dessus (`qemu-img create -f qcow2 -b <parent> -F qcow2`). |
-| `commit --live` | Snapshot externe à chaud via l'API libvirt (`snapshot-create --disk-only --atomic`). |
+| `commit --live` | Snapshot externe à chaud via l'API libvirt (disque seul, atomique, système de fichiers figé si l'agent invité est présent) : la VM continue sur un nouveau disque, l'ancien devient le commit par un lien physique (sans copie). À l'arrêt de la VM, la chaîne est remise en forme (les parents pointent sur les objets figés). Validé sur une vraie VM dans la CI. |
 | `branch` | Nouveau disque actif créé à partir du commit courant. |
 | `checkout` | Arrêt (ou sauvegarde de la RAM) de la VM, remplacement du disque dans le XML libvirt, redémarrage. |
 | `fork` | Nouvelle VM libvirt dont le disque s'appuie sur un commit existant. |
@@ -476,7 +476,7 @@ Commandes de base
    commit      Enregistre l'état de la VM
    branch      Liste, crée ou supprime des branches
    checkout    Bascule la VM sur une branche ou un commit
-   log         Affiche l'historique
+   log         Affiche l'historique (--graph --all : arbre de toutes les branches)
    diff        Compare le contenu de deux commits
    tag         Pose un nom sur un commit
    fsck        Vérifie l'intégrité des disques et des branches
@@ -592,7 +592,7 @@ Garde-fous : un admin ne peut ni se désactiver, ni se retirer le rôle admin, n
 
 Chaque action est enregistrée au format JSON Lines : qui, quoi, quand, sur quel nœud et quelle VM, avec quel résultat.
 
-Exemple de journal *(illustratif)* :
+Des **extraits réels** du journal du Server et du journal d'une VM sont dans [docs/examples/](docs/examples/README.md) (adresses IP anonymisées). Exemple *(illustratif)* :
 
 ```json
 {"ts":"2026-12-01T10:42:13Z","user":"alice","role":"developer","action":"checkout","node":"node-01","vm":"debian-lab","from":"main","to":"test-nginx","result":"success","duration_ms":1420}

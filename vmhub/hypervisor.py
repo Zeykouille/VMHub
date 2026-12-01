@@ -31,6 +31,7 @@ class Hypervisor(Protocol):
     def set_disk(self, vm: str, disk: Path) -> None: ...
     def start(self, vm: str) -> None: ...
     def stop(self, vm: str, force: bool = False) -> None: ...
+    def snapshot_external(self, vm: str, new_disk: Path) -> None: ...
 
 
 class SimulatedHypervisor:
@@ -82,6 +83,15 @@ class SimulatedHypervisor:
         if not self.is_running(vm):
             raise OperationRefusedError(f"la VM « {vm} » est déjà arrêtée")
         self.set_running(vm, False)
+
+    def snapshot_external(self, vm: str, new_disk: Path) -> None:
+        """Comme QEMU : la VM continue sur un nouveau disque posé sur l'actuel, qui devient figé."""
+        if not self.is_running(vm):
+            raise OperationRefusedError(f"la VM « {vm} » est arrêtée : faites un commit normal")
+        from . import disks
+
+        disks.create_overlay(new_disk, self.get_disk(vm))
+        self.set_disk(vm, new_disk)
 
     def get_disk(self, vm: str) -> Path:
         return Path(self._vm(vm)["disk"])
@@ -179,6 +189,45 @@ class LibvirtHypervisor:
                 return
             time.sleep(1)
         raise HypervisorError(f"la VM « {vm} » ne s'est pas arrêtée en {int(timeout)} s : utilisez l'arrêt forcé")
+
+    def snapshot_external(self, vm: str, new_disk: Path) -> None:  # pragma: no cover - job CI « libvirt »
+        """Snapshot externe à chaud du premier disque : la VM écrit désormais dans `new_disk`."""
+        lv = self._libvirt
+        dom = self._domain(vm)
+        if not dom.isActive():
+            raise OperationRefusedError(f"la VM « {vm} » est arrêtée : faites un commit normal")
+        root = ET.fromstring(dom.XMLDesc(0))
+        targets = [
+            d.find("target").get("dev")
+            for d in root.findall("./devices/disk")
+            if d.get("device", "disk") == "disk" and d.find("source") is not None
+        ]
+        first, others = targets[0], targets[1:]
+        disks_xml = f"<disk name='{first}' snapshot='external'><driver type='qcow2'/><source file='{new_disk}'/></disk>"
+        disks_xml += "".join(f"<disk name='{t}' snapshot='no'/>" for t in others)
+        xml = f"<domainsnapshot><disks>{disks_xml}</disks></domainsnapshot>"
+        base = (
+            lv.VIR_DOMAIN_SNAPSHOT_CREATE_DISK_ONLY
+            | lv.VIR_DOMAIN_SNAPSHOT_CREATE_ATOMIC
+            | lv.VIR_DOMAIN_SNAPSHOT_CREATE_NO_METADATA
+        )
+        try:
+            # avec l'agent invité, le système de fichiers est figé pendant le snapshot (cohérence)
+            dom.snapshotCreateXML(xml, base | lv.VIR_DOMAIN_SNAPSHOT_CREATE_QUIESCE)
+        except lv.libvirtError:
+            try:
+                dom.snapshotCreateXML(xml, base)
+            except lv.libvirtError as exc:
+                raise HypervisorError(f"snapshot à chaud impossible : {exc.get_error_message()}") from exc
+        # la définition persistante doit aussi pointer sur le nouveau disque (prochain démarrage)
+        inactive = ET.fromstring(dom.XMLDesc(lv.VIR_DOMAIN_XML_INACTIVE))
+        node = self._first_disk(inactive)
+        if Path(node.find("source").get("file")) != Path(new_disk):
+            node.find("source").set("file", str(new_disk))
+            backing = node.find("backingStore")
+            if backing is not None:
+                node.remove(backing)
+            self._conn.defineXML(ET.tostring(inactive, encoding="unicode"))
 
 
 def open_hypervisor(kind: str, repo_git_dir: Path) -> Hypervisor:

@@ -104,6 +104,20 @@ def check(path: Path) -> None:
         raise CorruptObjectError(f"disque corrompu : {Path(path).name} ({errors or 'erreur'} problème(s) détecté(s))")
 
 
+def set_backing(path: Path, backing: Path) -> None:
+    """Change seulement le parent inscrit dans l'en-tête (le contenu des deux disques est identique).
+
+    À n'utiliser que VM arrêtée : sert à remplacer un chemin de travail par celui d'un objet figé.
+    """
+    path = Path(path)
+    mode = path.stat().st_mode & 0o777
+    path.chmod(mode | 0o200)
+    try:
+        _qemu_img("rebase", "-u", "-F", info(backing).format, "-b", str(Path(backing).resolve()), str(path))
+    finally:
+        path.chmod(mode)
+
+
 def freeze(path: Path) -> None:
     """Passe un disque en lecture seule : un commit ne doit plus jamais être modifié."""
     Path(path).chmod(0o444)

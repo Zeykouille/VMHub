@@ -30,6 +30,7 @@ ENROLL_TTL = 30 * 60
 
 class CommitIn(BaseModel):
     message: str
+    live: bool = False
 
 
 class CheckoutIn(BaseModel):
@@ -155,7 +156,7 @@ def install_api(
     @app.post(base + "/commit")
     def commit(request: Request, node: str, vm: str, body: CommitIn):
         s, err = auth(request, "dev", "commit", vm, node)
-        return err or run(lambda: node_of(node).commit(vm, body.message, s["username"]))
+        return err or run(lambda: node_of(node).commit(vm, body.message, s["username"], live=body.live))
 
     @app.post(base + "/checkout")
     def checkout(request: Request, node: str, vm: str, body: CheckoutIn):
