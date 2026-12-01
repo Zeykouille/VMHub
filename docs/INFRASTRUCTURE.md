@@ -121,7 +121,7 @@ L'Agent tourne sur chaque hyperviseur et n'écoute **que sur son adresse WireGua
 ssh b1 'sudo -u vmhub env $(sudo cat /etc/vmhub/server.env | xargs) /opt/vmhub/venv/bin/vmhub-server enroll-token node-01'
 ```
 
-2. **Sur l'hyperviseur**, installer VMHub (comme sur le serveur, avec `pip install "<wheel>[agent]"`), puis enrôler l'Agent. Sa clé privée est générée sur place et ne quitte jamais la machine ; seule une demande de signature (CSR) est envoyée :
+2. **Sur l'hyperviseur**, depuis une copie du dépôt, tout installer et enrôler en une commande (`deploy/install.sh agent ...`, voir le README). Ou, étape par étape : installer VMHub avec `pip install "<wheel>[agent]"`, puis enrôler l'Agent. Sa clé privée est générée sur place et ne quitte jamais la machine ; seule une demande de signature (CSR) est envoyée :
 
 ```bash
 sudo install -d -o vmhub -g vmhub -m 700 /var/lib/vmhub-agent
