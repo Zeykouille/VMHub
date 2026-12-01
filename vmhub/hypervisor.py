@@ -9,11 +9,13 @@ Deux implémentations :
 from __future__ import annotations
 
 import json
+import os
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Protocol
 
-from .errors import VMHubError
+from .errors import OperationRefusedError, VMHubError
 
 
 class HypervisorError(VMHubError):
@@ -27,6 +29,8 @@ class Hypervisor(Protocol):
     def is_running(self, vm: str) -> bool: ...
     def get_disk(self, vm: str) -> Path: ...
     def set_disk(self, vm: str, disk: Path) -> None: ...
+    def start(self, vm: str) -> None: ...
+    def stop(self, vm: str, force: bool = False) -> None: ...
 
 
 class SimulatedHypervisor:
@@ -69,6 +73,16 @@ class SimulatedHypervisor:
         state[vm]["running"] = running
         self._save(state)
 
+    def start(self, vm: str) -> None:
+        if self.is_running(vm):
+            raise OperationRefusedError(f"la VM « {vm} » est déjà en marche")
+        self.set_running(vm, True)
+
+    def stop(self, vm: str, force: bool = False) -> None:
+        if not self.is_running(vm):
+            raise OperationRefusedError(f"la VM « {vm} » est déjà arrêtée")
+        self.set_running(vm, False)
+
     def get_disk(self, vm: str) -> Path:
         return Path(self._vm(vm)["disk"])
 
@@ -84,7 +98,8 @@ class LibvirtHypervisor:
 
     name = "libvirt"
 
-    def __init__(self, uri: str = "qemu:///system"):
+    def __init__(self, uri: str | None = None):
+        uri = uri or os.environ.get("VMHUB_LIBVIRT_URI", "qemu:///system")
         try:
             import libvirt  # type: ignore[import-not-found]
         except ImportError as exc:  # pragma: no cover - dépend du système
@@ -136,6 +151,34 @@ class LibvirtHypervisor:
         if backing is not None:  # libvirt redécouvre la chaîne lui-même
             node.remove(backing)
         self._conn.defineXML(ET.tostring(root, encoding="unicode"))
+
+    def start(self, vm: str) -> None:  # pragma: no cover - testé dans le job CI « libvirt »
+        dom = self._domain(vm)
+        if dom.isActive():
+            raise OperationRefusedError(f"la VM « {vm} » est déjà en marche")
+        try:
+            dom.create()
+        except self._libvirt.libvirtError as exc:
+            raise HypervisorError(f"démarrage impossible : {exc.get_error_message()}") from exc
+
+    def stop(self, vm: str, force: bool = False, timeout: float = 60) -> None:  # pragma: no cover
+        """Arrêt propre (ACPI) ; avec force, coupure immédiate comme un débranchement."""
+        dom = self._domain(vm)
+        if not dom.isActive():
+            raise OperationRefusedError(f"la VM « {vm} » est déjà arrêtée")
+        try:
+            if force:
+                dom.destroy()
+                return
+            dom.shutdown()
+        except self._libvirt.libvirtError as exc:
+            raise HypervisorError(f"arrêt impossible : {exc.get_error_message()}") from exc
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if not dom.isActive():
+                return
+            time.sleep(1)
+        raise HypervisorError(f"la VM « {vm} » ne s'est pas arrêtée en {int(timeout)} s : utilisez l'arrêt forcé")
 
 
 def open_hypervisor(kind: str, repo_git_dir: Path) -> Hypervisor:

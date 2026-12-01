@@ -158,6 +158,16 @@ class VersionedVM:
             active_disk=active,
         )
 
+    # ------------------------------------------------------------------ cycle de vie
+
+    def start(self, author: str) -> None:
+        with self._audited("start", author):
+            self.hv.start(self.repo.vm_name)
+
+    def stop(self, author: str, force: bool = False) -> None:
+        with self._audited("stop", author, force=force or None):
+            self.hv.stop(self.repo.vm_name, force=force)
+
     # ------------------------------------------------------------------ commit
 
     def commit(self, message: str, author: str) -> Commit:
