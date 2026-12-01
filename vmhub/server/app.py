@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -24,6 +25,7 @@ from ..audit import AuditLog
 from ..nodes import LocalNode
 from ..pki import CertificateAuthority
 from . import security as sec
+from .admin import install_admin
 from .agent_client import AgentNode
 from .api import install_api
 from .db import Database
@@ -119,6 +121,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         token = sec.new_token()
         ttl = SESSION_TTL if stage == "full" else MFA_PENDING_TTL
         db.create_session(sec.token_hash(token), user_id, stage, ttl, ip)
+        if stage == "full":  # connexion complète (mot de passe + MFA)
+            db.update_user(user_id, last_login_at=int(time.time()), last_login_ip=ip)
         set_cookie(resp, token, ttl)
 
     def end_session(request: Request, resp: Response) -> None:
@@ -356,6 +360,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return out
 
     install_api(app, nodes, db, ca, audit, current, client_ip)
+    install_admin(app, db, audit, current, client_ip, settings.public_url, SETUP_TTL, nodes)
     return app
 
 
