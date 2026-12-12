@@ -593,7 +593,7 @@ Chaque refus de droits est journalisé dans l'audit du Server ; chaque opératio
 
 Chaque création, démarrage ou arrêt est journalisé dans l'audit du Server, réussi ou en erreur. Les erreurs de libvirt sont traduites en messages clairs (nom invalide, sous-réseau public ou qui chevauche un réseau existant, réseau utilisé…). Un nœud injoignable est signalé sans bloquer les autres.
 
-**Créer une VM depuis un modèle (en place)** : chaque nœud a son catalogue de modèles, des images cloud officielles téléchargées une fois et **vérifiées avec l'empreinte publiée par l'éditeur** (`sudo -u vmhub vmhub-agent template-fetch ubuntu-24.04`, ou `debian-12`). Depuis l'interface (bouton **Nouvelle VM** ou **Modèles de VM**), on choisit le nœud, le modèle, les vCPU, la mémoire, la taille du disque, le réseau et, si on veut, une clé SSH. En une dizaine de secondes sur `node-01` :
+**Créer une VM depuis un modèle (en place)** : chaque nœud a son catalogue de modèles, des images cloud officielles téléchargées une fois et **vérifiées avec l'empreinte publiée par l'éditeur** (`sudo -u vmhub vmhub-agent template-fetch ubuntu-24.04`, ou `debian-12`). Depuis l'interface (bouton **Nouvelle VM** ou **Modèles de VM**), on choisit le nœud, le modèle, les vCPU, la mémoire, la taille du disque, le réseau et, si on veut, une clé SSH et un mot de passe pour la console. En une dizaine de secondes sur `node-01` :
 
 1. le modèle est copié en disque autonome et agrandi ;
 2. la configuration cloud-init (nom, clés SSH, réseau en DHCP reconnu par le **nom** de l'interface et non par son adresse MAC) est écrite **dans le disque** avec libguestfs : aucun disque de configuration à garder branché, et la VM garde son réseau après un `push` ou un `fork` ;
@@ -618,6 +618,8 @@ Les erreurs sont claires et rien n'est laissé à moitié : nom déjà pris, mod
 
 **Console (en place)** : onglet **Console** d'une VM en marche. Le navigateur affiche l'écran avec noVNC ; le flux suit le chemin navigateur → Server (WebSocket, session complète, rôle Développeur, origine vérifiée) → Agent (WebSocket en TLS mutuel, à travers WireGuard) → VNC de la VM sur `127.0.0.1` du nœud. Chaque ouverture est journalisée (`console`, ou `refusé` avec la raison). Boutons « Ctrl+Alt+Suppr » et « Reconnecter ».
 
+**Mot de passe des VM (console)** : les images cloud n'ont pas de mot de passe (connexion par clé SSH seulement), on ne peut donc pas se connecter depuis la console sans en définir un. Deux façons : à la création (champ facultatif, posé par cloud-init sur le compte du modèle, `ubuntu` ou `debian`), ou sur une VM existante **arrêtée**, onglet Console → **Définir le mot de passe** (rôle Développeur). Le mot de passe est haché par le Server (SHA-512, le format de `/etc/shadow`) ; seul le haché voyage jusqu'au nœud, où il est écrit dans `/etc/shadow` du disque actif avec libguestfs : la VM a alors des changements non commités. SSH reste réservé aux clés (`ssh_pwauth: false`). Chaque changement est journalisé (`vm.mot-de-passe`, avec le compte), jamais le mot de passe.
+
 | Route | Rôle minimum | Effet |
 |---|---|---|
 | `WebSocket /api/nodes/{nœud}/vms/{vm}/console` | Développeur | Flux VNC de la VM (protocole RFB) ; fermé avec un code et une raison si la VM est arrêtée, le rôle insuffisant, l'origine étrangère ou le nœud injoignable |
@@ -631,7 +633,7 @@ Les erreurs sont claires et rien n'est laissé à moitié : nom déjà pris, mod
 | Rôle | Droits |
 |---|---|
 | **Lecteur** | Consultation : tableau de bord, supervision, versions, `diff`, journaux des VM, stockage, réseaux, modèles |
-| **Développeur** | + démarrer / arrêter les VM, console, `commit`, `branch`, `tag`, `checkout`, `fork`, `push` |
+| **Développeur** | + démarrer / arrêter les VM, console, mot de passe des VM, `commit`, `branch`, `tag`, `checkout`, `fork`, `push` |
 | **Admin** | + créer / supprimer des VM, créer des pools et des réseaux, démarrer / arrêter un réseau, supprimer une branche, `checkout --force`, `push --force`, comptes, sessions, enrôlement et retrait des nœuds |
 
 Les rôles sont vérifiés par le Server à chaque appel ; chaque refus est journalisé avec le compte et l'adresse IP.

@@ -481,8 +481,11 @@ function viewVM(name, cur) {
     h += v.status === "on"
       ? `<div class="toolbar"><span id="console-status" class="muted">Connexion…</span><div class="spacer"></div><button class="btn sm" id="console-cad">Ctrl+Alt+Suppr</button><button class="btn sm" id="console-reco">Reconnecter</button><button class="btn sm" id="console-tab">Ouvrir en grand ↗</button></div>
         <div id="console-slot" style="height:480px;background:#000;border-radius:6px;overflow:hidden;border:1px solid #30363d"></div>
-        <p class="muted" style="font-size:12px">Console noVNC relayée par le Server puis l'Agent, en TLS mutuel à travers WireGuard. Le VNC de la VM n'écoute que sur le nœud et n'est jamais exposé. Cliquez dans l'écran pour envoyer le clavier.</p>`
-      : `<div class="Box Box-body muted">La VM est arrêtée. Démarrez-la pour ouvrir la console.</div>`;
+        <p class="muted" style="font-size:12px">Console noVNC relayée par le Server puis l'Agent, en TLS mutuel à travers WireGuard. Le VNC de la VM n'écoute que sur le nœud et n'est jamais exposé. Cliquez dans l'écran pour envoyer le clavier.</p>
+        <p class="muted" style="font-size:12px">Pas de mot de passe pour vous connecter ? Arrêtez la VM, puis « Définir le mot de passe ».</p>`
+      : `<div class="Box Box-body"><span class="muted">La VM est arrêtée. Démarrez-la pour ouvrir la console.</span>
+          <div class="toolbar" style="margin:12px 0 0"><button class="btn" data-act="password">${ic("shield")}Définir le mot de passe</button></div>
+          <p class="muted" style="font-size:12px;margin:8px 0 0">Mot de passe du compte de la VM pour se connecter par la console (SSH reste réservé aux clés).</p></div>`;
   } else if (cur === "Console") {
     h += v.status === "on"
       ? `<div class="console">Debian GNU/Linux 12 ${esc(v.name)} tty1\n\n${esc(v.name)} login: root\nPassword:\nLast login: Mon Nov 30 13:58:02 2026\n\nroot@${esc(v.name)}:~# systemctl is-active nginx\nactive\nroot@${esc(v.name)}:~# <span class="cursor"></span></div><p class="muted" style="font-size:12px">Console noVNC relayée par le Server puis l'Agent, à travers WireGuard. Le VNC de la VM n'est jamais exposé.</p>`
@@ -722,21 +725,23 @@ async function createVm(el, node) {
     <div class="field"><label>Disque (Go)</label><input class="input" id="m-d" type="number" min="4" max="200" value="10"></div>
     <div class="field"><label>Réseau</label><select id="m-net"></select></div>
     <div class="field"><label>Clé SSH publique (facultatif)</label><input class="input mono" id="m-k" placeholder="ssh-ed25519 AAAA… vous@poste"></div>
+    <div class="field"><label>Mot de passe du compte, pour la console (facultatif)</label><input class="input" id="m-p" type="password" minlength="8" autocomplete="new-password" placeholder="8 caractères minimum"></div>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="m-s" checked> Démarrer la VM après la création</label>
     <div class="muted" style="font-size:12px;margin-top:8px">La VM est versionnée dès sa création (<span class="mono">vmgit init</span> automatique) ; son réseau est configuré par cloud-init.</div>`,
     `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Créer la VM</button>`);
   fill(); $("#m-node").onchange = fill;
   $("#m-ok").onclick = async () => {
     const [vcpus, memory_mb] = $("#m-r").value.split("|").map(Number);
-    const body = { name: $("#m-n").value.trim(), template: $("#m-t").value, vcpus, memory_mb, disk_gb: +$("#m-d").value, network: $("#m-net").value, ssh_key: $("#m-k").value.trim() || null, start: $("#m-s").checked };
+    const body = { name: $("#m-n").value.trim(), template: $("#m-t").value, vcpus, memory_mb, disk_gb: +$("#m-d").value, network: $("#m-net").value, ssh_key: $("#m-k").value.trim() || null, password: $("#m-p").value || null, start: $("#m-s").checked };
     const n = $("#m-node").value, t0 = performance.now();
     if (!body.template) { toast("Aucun modèle sur ce nœud.", true); return; }
+    if (body.password && body.password.length < 8) { toast("Mot de passe : 8 caractères minimum.", true); return; }
     closeDialog(); toast(`Création de ${body.name} sur ${n}… (jusqu'à une minute)`);
     try {
       const r = await api("POST", `/api/nodes/${encodeURIComponent(n)}/vms`, body);
       await refreshReal(body.name, n);
       log(n, body.name, `création depuis ${body.template}`, "OK", ((performance.now() - t0) / 1000).toFixed(1).replace(".", ",") + " s");
-      toast(`${body.name} créée et versionnée (commit ${r.commit.slice(0, 7)})${r.running ? ", démarrée" : ""}. Utilisateur : ${r.user || "par défaut"}.`);
+      toast(`${body.name} créée et versionnée (commit ${r.commit.slice(0, 7)})${r.running ? ", démarrée" : ""}. Utilisateur : ${r.user || "par défaut"}${r.password ? ", mot de passe défini" : ""}.`);
       select({ type: "vm", name: `${n}/${body.name}` });
     } catch (e) { log(n, body.name, "création de VM", (e.status === 403 || e.status === 409 ? "Refusé : " : "Erreur : ") + e.message, "—"); toast(e.message, true); render(); }
   };
@@ -841,6 +846,21 @@ async function realAct(a, v, el) {
         log(v.node, name, `push ${branch} → ${dest}`, "OK", (res.duration_ms / 1000).toFixed(2).replace(".", ",") + " s");
         toast(`${res.layers_sent} couche(s) envoyée(s) sur ${res.layers_total} (${(res.bytes_sent / 1e6).toFixed(1).replace(".", ",")} Mo) vers ${dest}.`); render();
       } catch (e) { fail(`push ${branch} → ${dest}`, e); }
+    };
+  } else if (a === "password") {
+    if (v.status === "on") { toast("Arrêtez d'abord la VM : le mot de passe est écrit dans son disque.", true); return; }
+    dialog(`Mot de passe de ${esc(name)}`, `<div class="field"><label>Compte</label><input class="input mono" id="m-u" placeholder="automatique (ubuntu, debian…)" autocomplete="off"></div>
+      <div class="field"><label>Nouveau mot de passe</label><input class="input" id="m-p" type="password" minlength="8" autocomplete="new-password"></div>
+      <div class="field"><label>Confirmation</label><input class="input" id="m-p2" type="password" autocomplete="new-password"></div>
+      <p class="muted" style="margin:0;font-size:12px">8 caractères minimum. Haché par le Server (SHA-512), seul le haché est écrit dans <span class="mono">/etc/shadow</span> de la VM : la VM aura des changements non commités.</p>`,
+      `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Définir</button>`);
+    $("#m-ok").onclick = async () => {
+      const password = $("#m-p").value, user = $("#m-u").value.trim() || null;
+      if (password !== $("#m-p2").value) { toast("Les deux mots de passe ne correspondent pas.", true); return; }
+      if (password.length < 8) { toast("8 caractères minimum.", true); return; }
+      closeDialog(); toast(`Écriture du mot de passe dans ${name}…`);
+      try { const r = await api("POST", `${url}/password`, { password, user }); await done(`mot de passe de ${r.account}`, `Mot de passe défini pour le compte « ${r.account} ». Démarrez la VM et connectez-vous par la console.`); }
+      catch (e) { fail("mot de passe", e); }
     };
   } else if (a === "delete") {
     dialog(`Supprimer ${esc(name)} ?`, `<p>La VM est retirée de <b>${esc(v.node)}</b> avec <b>tout son historique</b> : branches, tags et disques de chaque commit. C'est définitif.</p>

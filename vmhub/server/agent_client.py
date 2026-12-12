@@ -166,6 +166,10 @@ class AgentNode:
     def delete_vm(self, name: str, author: str, force: bool = False) -> dict:
         return self._call("DELETE", self._vm(name), params={"author": author, "force": force}, timeout=120)
 
+    def set_password(self, name: str, password_hash: str, author: str, user: str | None = None) -> dict:
+        body = {"password_hash": password_hash, "author": author, "user": user}
+        return self._call("POST", f"{self._vm(name)}/password", json=body, timeout=180)
+
     # ---- stockage et réseaux
 
     def list_networks(self) -> list[dict]:
