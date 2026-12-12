@@ -60,6 +60,16 @@ class StopIn(BaseModel):
     force: bool = False
 
 
+class NetworkIn(BaseModel):
+    name: str
+    mode: str = "nat"
+    cidr: str
+
+
+class PoolIn(BaseModel):
+    name: str
+
+
 class EnrollIn(BaseModel):
     token: str
     name: str
@@ -246,6 +256,71 @@ def install_api(
     def simulate_write(request: Request, node: str, vm: str):
         s, err = auth(request, "dev", "simulation.ecriture", vm, node)
         return err or run(lambda: node_of(node).simulate_write(vm, s["username"]))
+
+    # ------------------------------------------------------------------ stockage et réseaux
+
+    def gather(method: str, key: str) -> dict:
+        """Ressources de tous les nœuds ; un nœud injoignable est signalé sans bloquer les autres."""
+        items, errors = [], []
+        for name, node in nodes().items():
+            try:
+                items.extend(getattr(node, method)())
+            except VMHubError as exc:
+                errors.append({"node": name, "error": exc.message})
+        return {key: items, "errors": errors}
+
+    def admin_action(request: Request, action: str, node: str, target: str, fn: Callable, **details):
+        """Action d'admin sur un nœud, journalisée dans l'audit du Server (réussite comme échec)."""
+        s, err = auth(request, "admin", action, node=node)
+        if err:
+            return err
+        ip = client_ip(request)
+        try:
+            result = fn(node_of(node))
+        except VMHubError as exc:
+            audit.write(action, "erreur", user=s["username"], ip=ip, node=node, target=target, error=exc.message)
+            return _error(http_status(exc), exc.code, exc.message)
+        audit.write(action, "ok", user=s["username"], ip=ip, node=node, target=target, **details)
+        return result
+
+    @app.get("/api/networks")
+    def list_networks(request: Request):
+        _, err = auth(request, "lecteur", "api.networks")
+        return err or gather("list_networks", "networks")
+
+    @app.post("/api/nodes/{node}/networks")
+    def create_network(request: Request, node: str, body: NetworkIn):
+        return admin_action(
+            request,
+            "reseau.creation",
+            node,
+            body.name,
+            lambda n: n.create_network(body.name, body.mode, body.cidr),
+            mode=body.mode,
+            cidr=body.cidr,
+        )
+
+    @app.post("/api/nodes/{node}/networks/{name}/start")
+    def start_network(request: Request, node: str, name: str):
+        return admin_action(request, "reseau.demarrage", node, name, lambda n: n.set_network_active(name, True))
+
+    @app.post("/api/nodes/{node}/networks/{name}/stop")
+    def stop_network(request: Request, node: str, name: str):
+        return admin_action(request, "reseau.arret", node, name, lambda n: n.set_network_active(name, False))
+
+    @app.get("/api/storage")
+    def list_pools(request: Request):
+        _, err = auth(request, "lecteur", "api.storage")
+        return err or gather("list_pools", "pools")
+
+    @app.post("/api/nodes/{node}/pools")
+    def create_pool(request: Request, node: str, body: PoolIn):
+        return admin_action(request, "pool.creation", node, body.name, lambda n: n.create_pool(body.name))
+
+    @app.get("/api/nodes/{node}/pools/{pool}/volumes")
+    def list_volumes(request: Request, node: str, pool: str):
+        _, err = auth(request, "lecteur", "api.volumes", node=node)
+        return err or run(lambda: {"node": node, "pool": pool, "volumes": node_of(node).list_volumes(pool)})
 
     # ------------------------------------------------------------------ enrôlement des Agents
 

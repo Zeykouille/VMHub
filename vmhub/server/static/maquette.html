@@ -440,14 +440,15 @@ function vmTable(list) {
       <div class="muted" style="font-size:12px">${v.os} · ${v.cpu} vCPU · ${v.ram} Go · ${v.node}</div></div><span class="ref">${ic("branch")}${(state.repo[keyOf(v)] || { head: "main" }).head}</span></div>`).join("")}</div>`;
 }
 function poolTable(list) {
-  return `<div class="toolbar"><button class="btn" data-act="pool">${ic("plus")}Nouveau pool</button></div><table class="tbl"><thead><tr><th>Nœud</th><th>Pool</th><th>Type</th><th>Chemin</th><th style="width:28%">Occupation</th></tr></thead><tbody>${list.map((p) => {
-    const pc = Math.round(p.used / p.size * 100);
-    return `<tr><td>${p.node}</td><td><b>${p.name}</b></td><td>${p.type}</td><td class="mono">${p.path}</td><td>${p.used} / ${p.size} Go${progress(pc)}</td></tr>`;
-  }).join("")}</tbody></table>`;
+  return `<div class="toolbar"><button class="btn" data-act="pool">${ic("plus")}Nouveau pool</button></div><table class="tbl"><thead><tr><th>Nœud</th><th>Pool</th><th>Type</th><th>Chemin</th><th>Volumes</th><th style="width:28%">Occupation</th></tr></thead><tbody>${list.map((p) => {
+    const pc = p.size ? Math.round(p.used / p.size * 100) : 0;
+    const vols = p.volumes === undefined ? "—" : p.volumes === null ? "arrêté" : `<a href="#" data-act="volumes" data-pool="${esc(p.node)}|${esc(p.name)}">${p.volumes}</a>`;
+    return `<tr><td>${esc(p.node)}</td><td><b>${esc(p.name)}</b></td><td>${esc(p.type)}</td><td class="mono">${esc(p.path || "—")}</td><td>${vols}</td><td>${p.used} / ${p.size} Go${progress(pc)}</td></tr>`;
+  }).join("") || '<tr><td colspan="6" class="muted">Aucun pool.</td></tr>'}</tbody></table>`;
 }
 function netTable(list) {
   return `<div class="toolbar"><button class="btn" data-act="net">${ic("plus")}Nouveau réseau</button></div><table class="tbl"><thead><tr><th>Nœud</th><th>Réseau</th><th>Mode</th><th>Plage</th><th>État</th><th></th></tr></thead><tbody>${list.map((x) =>
-    `<tr><td>${x.node}</td><td><b>${x.name}</b></td><td>${x.mode}</td><td class="mono">${x.cidr}</td><td><span class="Label ${x.active ? "success" : ""}">${x.active ? "actif" : "arrêté"}</span></td><td style="text-align:right"><button class="btn sm" data-act="nettoggle" data-net="${x.node}|${x.name}">${x.active ? "Arrêter" : "Démarrer"}</button></td></tr>`).join("")}</tbody></table>`;
+    `<tr><td>${esc(x.node)}</td><td><b>${esc(x.name)}</b>${x.bridge ? ` <span class="muted mono" style="font-size:12px">${esc(x.bridge)}</span>` : ""}</td><td>${esc(x.mode)}</td><td class="mono">${esc(x.cidr || "—")}</td><td><span class="Label ${x.active ? "success" : ""}">${x.active ? "actif" : "arrêté"}</span></td><td style="text-align:right"><button class="btn sm" data-act="nettoggle" data-net="${esc(x.node)}|${esc(x.name)}">${x.active ? "Arrêter" : "Démarrer"}</button></td></tr>`).join("") || '<tr><td colspan="6" class="muted">Aucun réseau.</td></tr>'}</tbody></table>`;
 }
 
 function viewVM(name, cur) {
@@ -608,10 +609,57 @@ async function loadReal() {
         ip: n.kind === "agent" ? "WireGuard" : "127.0.0.1", cpu: 4, cores: 4, ram: [1.2, 24], disk: [6, 193], online: n.status === "en ligne", real: true };
       if (n.status !== "en ligne") toast(`Le nœud ${n.name} est injoignable : ${n.error || ""}`, true);
     }
+    await loadResources(realNodes);
     for (const v of d.vms) await refreshReal(v.name, v.node);
     if (d.vms.length) { state.sel = { type: "vm", name: `${d.vms[0].node}/${d.vms[0].name}` }; state.tab.vm = "Versions"; } render();
     toast(`${d.vms.length} VM versionnée(s) chargée(s) depuis le serveur.`);
   } catch (e) { toast("Données réelles indisponibles : " + e.message, true); }
+}
+const GiB = 1024 ** 3, go = (b) => Math.round(b / GiB * 10) / 10;
+async function loadResources(realNodes) {
+  /* pools et réseaux libvirt des vrais nœuds : ils remplacent ceux de la maquette */
+  const keep = (x) => !realNodes.includes(x.node);
+  try {
+    const [n, p] = await Promise.all([api("GET", "/api/networks"), api("GET", "/api/storage")]);
+    state.nets = state.nets.filter(keep).concat(n.networks.map((x) => ({ ...x, real: true })));
+    state.pools = state.pools.filter(keep).concat(p.pools.map((x) => ({ ...x, real: true, used: go(x.allocation), size: go(x.capacity) })));
+    for (const e of [...n.errors, ...p.errors]) toast(`Stockage / réseaux de ${e.node} indisponibles : ${e.error}`, true);
+  } catch (e) { toast("Stockage et réseaux indisponibles : " + e.message, true); }
+}
+const realNode = (n) => REAL.on && state.nodes[n] && state.nodes[n].real;
+async function resourceAct(a, el, node) {
+  const nodes = Object.keys(state.nodes).filter(realNode), t0 = performance.now();
+  const secs = () => ((performance.now() - t0) / 1000).toFixed(2).replace(".", ",") + " s";
+  const refresh = async () => { await loadResources(nodes); render(); };
+  const fail = (n, target, action, e) => { log(n, target, action, (e.status === 403 || e.status === 409 ? "Refusé : " : "Erreur : ") + e.message, "—"); toast(e.message, true); render(); };
+  const nodeSelect = `<div class="field"><label>Nœud</label><select id="m-node">${nodes.map((n) => `<option ${n === node ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>`;
+  if (a === "volumes") {
+    const [n, pool] = el.dataset.pool.split("|");
+    try {
+      const d = await api("GET", `/api/nodes/${encodeURIComponent(n)}/pools/${encodeURIComponent(pool)}/volumes`);
+      dialog(`Volumes du pool « ${esc(pool)} » (${esc(n)})`, d.volumes.length ? `<table class="tbl"><thead><tr><th>Volume</th><th>Format</th><th>Taille</th><th>Occupé</th></tr></thead><tbody>${d.volumes.map((v) =>
+        `<tr><td class="mono" title="${esc(v.path)}">${esc(v.name)}</td><td>${esc(v.format || "—")}</td><td>${go(v.capacity)} Go</td><td>${go(v.allocation)} Go</td></tr>`).join("")}</tbody></table>` : '<div class="muted">Aucun volume dans ce pool.</div>',
+        `<button class="btn" onclick="closeDialog()">Fermer</button>`);
+    } catch (e) { fail(n, pool, "liste des volumes", e); }
+  } else if (a === "pool") {
+    dialog("Nouveau pool de stockage", `<div class="field"><label>Nom</label><input class="input" id="m-n" placeholder="images-tp"></div>${nodeSelect}
+      <div class="muted" style="font-size:12px">Pool de type dossier, créé dans <span class="mono">/var/lib/libvirt/pools/&lt;nom&gt;</span>, démarré automatiquement.</div>`,
+      `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Créer le pool</button>`);
+    $("#m-ok").onclick = async () => { const name = $("#m-n").value.trim(), n = $("#m-node").value; closeDialog();
+      try { await api("POST", `/api/nodes/${encodeURIComponent(n)}/pools`, { name }); log(n, name, "création du pool", "OK", secs()); toast(`Pool ${name} créé sur ${n}.`); await refresh(); } catch (e) { fail(n, name, "création du pool", e); } };
+  } else if (a === "net") {
+    dialog("Nouveau réseau virtuel", `<div class="field"><label>Nom</label><input class="input" id="m-n" placeholder="tp"></div>${nodeSelect}
+      <div class="field"><label>Mode</label><select id="m-mode"><option value="nat">NAT (accès à Internet)</option><option value="isole">Isolé (VM entre elles seulement)</option></select></div>
+      <div class="field"><label>Sous-réseau</label><input class="input mono" id="m-cidr" value="192.168.150.0/24"></div>
+      <div class="muted" style="font-size:12px">La passerelle prend la première adresse, le DHCP distribue les suivantes.</div>`,
+      `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Créer le réseau</button>`);
+    $("#m-ok").onclick = async () => { const name = $("#m-n").value.trim(), n = $("#m-node").value, mode = $("#m-mode").value, cidr = $("#m-cidr").value.trim(); closeDialog();
+      try { await api("POST", `/api/nodes/${encodeURIComponent(n)}/networks`, { name, mode, cidr }); log(n, name, "création du réseau", "OK", secs()); toast(`Réseau ${name} (${cidr}) créé et démarré sur ${n}.`); await refresh(); } catch (e) { fail(n, name, "création du réseau", e); } };
+  } else if (a === "nettoggle") {
+    const [n, name] = el.dataset.net.split("|"), x = state.nets.find((y) => y.node === n && y.name === name), verb = x.active ? "stop" : "start";
+    try { await api("POST", `/api/nodes/${encodeURIComponent(n)}/networks/${encodeURIComponent(name)}/${verb}`); log(n, name, verb === "stop" ? "arrêt du réseau" : "démarrage du réseau", "OK", secs()); toast(`Réseau ${name} ${verb === "stop" ? "arrêté" : "démarré"}.`); await refresh(); }
+    catch (e) { fail(n, name, verb === "stop" ? "arrêt du réseau" : "démarrage du réseau", e); }
+  }
 }
 async function hydrate() {
   const lay = $("#real-layers");
@@ -876,6 +924,10 @@ function act(a, el) {
   if (a === "menu") { state.menu = !state.menu; render(); return; }
   state.menu = false;
   if (v && v.real) return realAct(a, v, el);
+  if (["pool", "net", "nettoggle", "volumes"].includes(a) && REAL.on) {
+    const n = a === "nettoggle" ? el.dataset.net.split("|")[0] : a === "volumes" ? el.dataset.pool.split("|")[0] : (realNode(node) ? node : Object.keys(state.nodes).find(realNode));
+    if (realNode(n)) return resourceAct(a, el, n);
+  }
   if (a === "noop") return toast("Fonction prévue dans la vraie version.");
   if (a === "compare") { state.selCommit = "e41b0a7c"; render(); return; }
   if (!can(permKey, node, target, label)) return render();

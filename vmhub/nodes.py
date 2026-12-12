@@ -308,6 +308,35 @@ class LocalNode:
                 raise
         return self.summary(new_name)
 
+    # ------------------------------------------------------------------ stockage et réseaux
+
+    @property
+    def resources(self):
+        """Pools et réseaux libvirt du nœud (simulés quand l'hyperviseur l'est)."""
+        if getattr(self, "_resources", None) is None:
+            from .resources import open_resources
+
+            self._resources = open_resources(self.hypervisor, self.repos_dir.parent / "ressources-simulees.json")
+        return self._resources
+
+    def list_networks(self) -> list[dict]:
+        return [{"node": self.name, **n} for n in self.resources.list_networks()]
+
+    def create_network(self, name: str, mode: str, cidr: str) -> dict:
+        return {"node": self.name, **self.resources.create_network(name, mode, cidr)}
+
+    def set_network_active(self, name: str, active: bool) -> dict:
+        return {"node": self.name, **self.resources.set_network_active(name, active)}
+
+    def list_pools(self) -> list[dict]:
+        return [{"node": self.name, **p} for p in self.resources.list_pools()]
+
+    def create_pool(self, name: str) -> dict:
+        return {"node": self.name, **self.resources.create_pool(name)}
+
+    def list_volumes(self, pool: str) -> list[dict]:
+        return self.resources.list_volumes(pool)
+
 
 class SingleRepoNode(LocalNode):
     """Un seul dépôt, où qu'il soit sur le disque : utilisé par la commande vmgit (push / pull)."""
