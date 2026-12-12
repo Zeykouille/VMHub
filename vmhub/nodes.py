@@ -337,6 +337,23 @@ class LocalNode:
     def list_volumes(self, pool: str) -> list[dict]:
         return self.resources.list_volumes(pool)
 
+    # ------------------------------------------------------------------ modèles, création et suppression de VM
+
+    def list_templates(self) -> list[dict]:
+        from .templates import list_templates, templates_dir
+
+        return [{"node": self.name, **t} for t in list_templates(templates_dir(self.repos_dir.parent))]
+
+    def create_vm(self, name: str, template: str, author: str, **options) -> dict:
+        from .provision import create_vm
+
+        return create_vm(self, name, template, author, **options)
+
+    def delete_vm(self, name: str, author: str, force: bool = False) -> dict:
+        from .provision import delete_vm
+
+        return delete_vm(self, name, author, force=force)
+
 
 class SingleRepoNode(LocalNode):
     """Un seul dépôt, où qu'il soit sur le disque : utilisé par la commande vmgit (push / pull)."""

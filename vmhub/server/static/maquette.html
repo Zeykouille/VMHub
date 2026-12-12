@@ -620,7 +620,8 @@ async function loadResources(realNodes) {
   /* pools et réseaux libvirt des vrais nœuds : ils remplacent ceux de la maquette */
   const keep = (x) => !realNodes.includes(x.node);
   try {
-    const [n, p] = await Promise.all([api("GET", "/api/networks"), api("GET", "/api/storage")]);
+    const [n, p, t] = await Promise.all([api("GET", "/api/networks"), api("GET", "/api/storage"), api("GET", "/api/templates")]);
+    state.realTemplates = t.templates;
     state.nets = state.nets.filter(keep).concat(n.networks.map((x) => ({ ...x, real: true })));
     state.pools = state.pools.filter(keep).concat(p.pools.map((x) => ({ ...x, real: true, used: go(x.allocation), size: go(x.capacity) })));
     for (const e of [...n.errors, ...p.errors]) toast(`Stockage / réseaux de ${e.node} indisponibles : ${e.error}`, true);
@@ -660,6 +661,41 @@ async function resourceAct(a, el, node) {
     try { await api("POST", `/api/nodes/${encodeURIComponent(n)}/networks/${encodeURIComponent(name)}/${verb}`); log(n, name, verb === "stop" ? "arrêt du réseau" : "démarrage du réseau", "OK", secs()); toast(`Réseau ${name} ${verb === "stop" ? "arrêté" : "démarré"}.`); await refresh(); }
     catch (e) { fail(n, name, verb === "stop" ? "arrêt du réseau" : "démarrage du réseau", e); }
   }
+}
+async function createVm(el, node) {
+  const nodes = Object.keys(state.nodes).filter(realNode);
+  const tplFor = (n) => (state.realTemplates || []).filter((t) => t.node === n);
+  const netFor = (n) => state.nets.filter((x) => x.node === n && x.active);
+  const fill = () => {
+    const n = $("#m-node").value;
+    $("#m-t").innerHTML = tplFor(n).map((t) => `<option value="${esc(t.name)}" ${t.name === el.dataset.template ? "selected" : ""}>${esc(t.label)}</option>`).join("") || "<option value=''>aucun modèle sur ce nœud</option>";
+    $("#m-net").innerHTML = netFor(n).map((x) => `<option value="${esc(x.name)}">${esc(x.name)} · ${esc(x.mode)} · ${esc(x.cidr || "")}</option>`).join("") || "<option value=''>aucun réseau actif</option>";
+  };
+  dialog("Nouvelle machine virtuelle", `<div class="field"><label>Nom</label><input class="input" id="m-n" value="vm-${state.vms.length + 1}"></div>
+    <div class="field"><label>Nœud</label><select id="m-node">${nodes.map((n) => `<option ${n === node ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>
+    <div class="field"><label>Modèle</label><select id="m-t"></select></div>
+    <div class="field"><label>Ressources</label><select id="m-r"><option value="1|1024" selected>1 vCPU · 1 Go</option><option value="1|2048">1 vCPU · 2 Go</option><option value="2|2048">2 vCPU · 2 Go</option><option value="2|4096">2 vCPU · 4 Go</option></select></div>
+    <div class="field"><label>Disque (Go)</label><input class="input" id="m-d" type="number" min="4" max="200" value="10"></div>
+    <div class="field"><label>Réseau</label><select id="m-net"></select></div>
+    <div class="field"><label>Clé SSH publique (facultatif)</label><input class="input mono" id="m-k" placeholder="ssh-ed25519 AAAA… vous@poste"></div>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="m-s" checked> Démarrer la VM après la création</label>
+    <div class="muted" style="font-size:12px;margin-top:8px">La VM est versionnée dès sa création (<span class="mono">vmgit init</span> automatique) ; son réseau est configuré par cloud-init.</div>`,
+    `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Créer la VM</button>`);
+  fill(); $("#m-node").onchange = fill;
+  $("#m-ok").onclick = async () => {
+    const [vcpus, memory_mb] = $("#m-r").value.split("|").map(Number);
+    const body = { name: $("#m-n").value.trim(), template: $("#m-t").value, vcpus, memory_mb, disk_gb: +$("#m-d").value, network: $("#m-net").value, ssh_key: $("#m-k").value.trim() || null, start: $("#m-s").checked };
+    const n = $("#m-node").value, t0 = performance.now();
+    if (!body.template) { toast("Aucun modèle sur ce nœud.", true); return; }
+    closeDialog(); toast(`Création de ${body.name} sur ${n}… (jusqu'à une minute)`);
+    try {
+      const r = await api("POST", `/api/nodes/${encodeURIComponent(n)}/vms`, body);
+      await refreshReal(body.name, n);
+      log(n, body.name, `création depuis ${body.template}`, "OK", ((performance.now() - t0) / 1000).toFixed(1).replace(".", ",") + " s");
+      toast(`${body.name} créée et versionnée (commit ${r.commit.slice(0, 7)})${r.running ? ", démarrée" : ""}. Utilisateur : ${r.user || "par défaut"}.`);
+      select({ type: "vm", name: `${n}/${body.name}` });
+    } catch (e) { log(n, body.name, "création de VM", (e.status === 403 || e.status === 409 ? "Refusé : " : "Erreur : ") + e.message, "—"); toast(e.message, true); render(); }
+  };
 }
 async function hydrate() {
   const lay = $("#real-layers");
@@ -762,8 +798,22 @@ async function realAct(a, v, el) {
         toast(`${res.layers_sent} couche(s) envoyée(s) sur ${res.layers_total} (${(res.bytes_sent / 1e6).toFixed(1).replace(".", ",")} Mo) vers ${dest}.`); render();
       } catch (e) { fail(`push ${branch} → ${dest}`, e); }
     };
+  } else if (a === "delete") {
+    dialog(`Supprimer ${esc(name)} ?`, `<p>La VM est retirée de <b>${esc(v.node)}</b> avec <b>tout son historique</b> : branches, tags et disques de chaque commit. C'est définitif.</p>
+      ${v.status === "on" ? '<p class="muted">Elle est en marche : elle sera coupée immédiatement.</p>' : ""}
+      <div class="field"><label>Tapez le nom de la VM pour confirmer</label><input class="input" id="m-c" autocomplete="off"></div>`,
+      `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn danger" id="m-ok">Supprimer définitivement</button>`);
+    $("#m-ok").onclick = async () => {
+      if ($("#m-c").value.trim() !== name) { toast("Le nom saisi ne correspond pas.", true); return; }
+      closeDialog();
+      try {
+        await api("DELETE", `${url}?force=${v.status === "on"}`);
+        state.vms = state.vms.filter((x) => x !== v); log(v.node, name, "suppression de la VM", "OK", ((performance.now() - t0) / 1000).toFixed(2).replace(".", ",") + " s");
+        toast(`${name} supprimée de ${v.node}.`); select({ type: "node", name: v.node });
+      } catch (e) { fail("suppression de la VM", e); }
+    };
   } else {
-    toast("Sur un dépôt réel, cette action arrive avec les Agents (issue #44).", true);
+    toast("Sur un dépôt réel, cette action n'est pas encore disponible.", true);
   }
 }
 
@@ -924,6 +974,10 @@ function act(a, el) {
   if (a === "menu") { state.menu = !state.menu; render(); return; }
   state.menu = false;
   if (v && v.real) return realAct(a, v, el);
+  if (a === "create" && REAL.on) {
+    const n = realNode(el.dataset.node) ? el.dataset.node : realNode(node) ? node : Object.keys(state.nodes).find(realNode);
+    if (realNode(n)) return createVm(el, n);
+  }
   if (["pool", "net", "nettoggle", "volumes"].includes(a) && REAL.on) {
     const n = a === "nettoggle" ? el.dataset.net.split("|")[0] : a === "volumes" ? el.dataset.pool.split("|")[0] : (realNode(node) ? node : Object.keys(state.nodes).find(realNode));
     if (realNode(n)) return resourceAct(a, el, n);
@@ -1003,6 +1057,10 @@ function renderTasks() { $("#tasks").innerHTML = state.tasks.slice(0, 8).map(tas
 function viewStorage() { return `<div class="page-head"><h1>Stockage</h1></div><div class="sub">Pools de stockage libvirt de tous les nœuds</div>${poolTable(state.pools)}`; }
 function viewNetwork() { return `<div class="page-head"><h1>Réseaux</h1></div><div class="sub">Réseaux virtuels libvirt de tous les nœuds</div>${netTable(state.nets)}`; }
 function viewTemplates() {
+  if (REAL.on && state.realTemplates) {
+    return `<div class="page-head"><h1>Modèles de VM</h1></div><div class="sub">Images cloud officielles, empreinte vérifiée, sur chaque nœud. Une VM créée depuis un modèle est versionnée dès sa création.</div>
+    <div class="Box">${state.realTemplates.map((t) => `<div class="Box-row">${ic("tpl")}<div style="flex:1"><b>${esc(t.label)}</b> <span class="muted mono" style="font-size:12px">${esc(t.name)}</span><div class="muted" style="font-size:12px">${esc(t.node)} · disque ${go(t.size)} Go · ${esc((t.checksum || "").split(":")[0])} vérifié</div></div><button class="btn sm" data-act="create" data-node="${esc(t.node)}" data-template="${esc(t.name)}">Utiliser ce modèle</button></div>`).join("") || '<div class="Box-row muted">Aucun modèle sur les nœuds : <span class="mono">sudo -u vmhub vmhub-agent template-fetch ubuntu-24.04</span></div>'}</div>`;
+  }
   return `<div class="page-head"><h1>Modèles de VM</h1></div><div class="sub">Une VM se crée en quelques secondes depuis un modèle (clone qcow2 + cloud-init)</div>
   <div class="Box">${state.templates.map(([t, sz]) => `<div class="Box-row">${ic("tpl")}<div style="flex:1"><b>${t}</b><div class="muted" style="font-size:12px">${sz} · disponible sur node-01 et node-02</div></div><button class="btn sm" data-act="create">Utiliser ce modèle</button></div>`).join("")}</div>`;
 }

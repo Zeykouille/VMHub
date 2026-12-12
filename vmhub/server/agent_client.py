@@ -146,6 +146,19 @@ class AgentNode:
     def simulate_write(self, name: str, author: str) -> dict:
         return self._call("POST", f"{self._vm(name)}/simulate-write", json={"author": author})
 
+    # ---- modèles, création et suppression de VM
+
+    def list_templates(self) -> list[dict]:
+        return self._call("GET", "/templates")["templates"]
+
+    def create_vm(self, name: str, template: str, author: str, **options) -> dict:
+        # copie du modèle + configuration du disque : jusqu'à quelques minutes sur un nœud imbriqué
+        body = {"name": name, "template": template, "author": author, **options}
+        return self._call("POST", "/vms", json=body, timeout=600)
+
+    def delete_vm(self, name: str, author: str, force: bool = False) -> dict:
+        return self._call("DELETE", self._vm(name), params={"author": author, "force": force}, timeout=120)
+
     # ---- stockage et réseaux
 
     def list_networks(self) -> list[dict]:

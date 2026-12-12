@@ -70,6 +70,17 @@ class PoolIn(BaseModel):
     name: str
 
 
+class CreateVmIn(BaseModel):
+    name: str
+    template: str
+    vcpus: int = 1
+    memory_mb: int = 1024
+    disk_gb: int = 10
+    network: str = "default"
+    ssh_key: str | None = None
+    start: bool = False
+
+
 class EnrollIn(BaseModel):
     token: str
     name: str
@@ -282,6 +293,49 @@ def install_api(
             return _error(http_status(exc), exc.code, exc.message)
         audit.write(action, "ok", user=s["username"], ip=ip, node=node, target=target, **details)
         return result
+
+    # ------------------------------------------------------------------ modèles, création et suppression de VM
+
+    @app.get("/api/templates")
+    def list_templates(request: Request):
+        _, err = auth(request, "lecteur", "api.templates")
+        return err or gather("list_templates", "templates")
+
+    @app.post("/api/nodes/{node}/vms")
+    def create_vm(request: Request, node: str, body: CreateVmIn):
+        """Crée une VM depuis un modèle, versionnée dès sa création (vmgit init)."""
+        options = body.model_dump(exclude={"name", "template"})
+
+        def do(n):
+            return n.create_vm(body.name, body.template, s_user(request), **options)
+
+        return admin_action(
+            request,
+            "vm.creation",
+            node,
+            body.name,
+            do,
+            template=body.template,
+            vcpus=body.vcpus,
+            memory_mb=body.memory_mb,
+            disk_gb=body.disk_gb,
+            network=body.network,
+        )
+
+    @app.delete(base)
+    def delete_vm(request: Request, node: str, vm: str, force: bool = False):
+        """Supprime la VM et tous ses disques (admin) ; refusé si elle tourne, sauf avec force."""
+        return admin_action(
+            request,
+            "vm.suppression --force" if force else "vm.suppression",
+            node,
+            vm,
+            lambda n: n.delete_vm(vm, s_user(request), force=force),
+        )
+
+    def s_user(request: Request) -> str:
+        s = current(request)
+        return s["username"] if s else "inconnu"
 
     @app.get("/api/networks")
     def list_networks(request: Request):
