@@ -366,9 +366,28 @@ def pull(
 
 
 @app.command(rich_help_panel="Collaboration")
-def clone(source: Annotated[str, typer.Argument(help="Nœud et VM source.")]) -> None:
-    """Copie une VM versionnée depuis un autre nœud (via l'interface : « Envoyer vers »)."""
-    _not_implemented("clone", 26)
+def clone(
+    source: Annotated[str, typer.Argument(help="Dépôt de la VM source (par exemple /srv/vmhub/node-02/web).")],
+    directory: Annotated[str, typer.Argument(help="Dossier où créer le dépôt (défaut : dossier courant).")] = ".",
+) -> None:
+    """Copie une VM versionnée (toutes ses branches et ses tags) ; la source devient le remote « origin »."""
+    from .nodes import LocalNode, SingleRepoNode
+    from .transfer import clone as do_clone
+
+    try:
+        src_repo = Repository(Path(source).resolve())
+    except VMHubError:
+        _fail(f"pas de dépôt vmgit dans « {source} »")
+    dest_dir = Path(directory).resolve()
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dst = LocalNode("local", dest_dir, hypervisor=src_repo.hypervisor_kind)
+    r = do_clone(SingleRepoNode(src_repo), dst, src_repo.vm_name, _author())
+    Repository(dest_dir / src_repo.vm_name).set_remote("origin", str(src_repo.root.parent))
+    taille = f"{r['bytes_sent'] / 1e6:.1f}".replace(".", ",")
+    typer.echo(
+        f"VM « {r['vm']} » clonée dans {dest_dir / r['vm']} : {len(r['branches'])} branche(s), "
+        f"{len(r['tags'])} tag(s), {r['layers_sent']} couche(s) ({taille} Mo), sur la branche {r['branch']}."
+    )
 
 
 @app.command(rich_help_panel="Collaboration")

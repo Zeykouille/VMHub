@@ -123,7 +123,6 @@ def test_tag(repo_with_history):
 @pytest.mark.parametrize(
     "args, issue",
     [
-        (["clone", "node-02:web-01"], "#26"),
         (["bisect"], "#30"),
         (["rewind"], "#29"),
         (["ci"], "#28"),
@@ -173,6 +172,15 @@ def test_remote_push_pull_fork(tmp_path):
     assert "1 couche" not in vmgit("push", "node-02", cwd=repo).stdout  # rien de nouveau
     assert "0 couche(s) envoyée(s)" in vmgit("push", "node-02", cwd=repo).stdout
     assert (tmp_path / "b" / "web" / ".vmgit" / "HEAD").is_file()
+
+    r = vmgit("clone", str(repo), str(tmp_path / "c"), cwd=tmp_path)
+    assert r.returncode == 0, r.stderr
+    assert "1 branche(s)" in r.stdout and "2 couche(s)" in r.stdout
+    cloned = tmp_path / "c" / "web"
+    assert vmgit("log", "--oneline", cwd=cloned).stdout.count("\n") == 2
+    assert str(tmp_path / "a") in vmgit("remote", cwd=cloned).stdout  # la source devient « origin »
+    assert vmgit("clone", str(repo), str(tmp_path / "c"), cwd=tmp_path).returncode != 0  # déjà cloné
+    assert vmgit("clone", str(tmp_path / "rien"), cwd=tmp_path).returncode != 0
 
     r = vmgit("fork", "web-copie", cwd=repo)
     assert r.returncode == 0 and "sans copie" in r.stdout

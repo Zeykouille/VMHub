@@ -34,7 +34,7 @@ from ..console import (
 from ..errors import OperationRefusedError, RefNotFoundError, VMHubError, http_status
 from ..passwords import hash_password
 from ..pki import CertificateAuthority, fingerprint
-from ..transfer import transfer
+from ..transfer import clone, transfer
 from . import security as sec
 from .db import Database
 from .monitor import Monitor
@@ -65,6 +65,10 @@ class PushIn(BaseModel):
     destination: str
     branch: str
     force: bool = False
+
+
+class CloneIn(BaseModel):
+    destination: str
 
 
 class ForkIn(BaseModel):
@@ -373,6 +377,35 @@ def install_api(
                 vm=vm,
                 destination=body.destination,
                 branch=body.branch,
+                layers_sent=result["layers_sent"],
+                bytes_sent=result["bytes_sent"],
+            )
+            return result
+
+        return run(do)
+
+    @app.post(base + "/clone")
+    def clone_vm(request: Request, node: str, vm: str, body: CloneIn):
+        """Copie la VM entière (toutes ses branches et ses tags) sur un nœud où elle n'existe pas."""
+        s, err = auth(request, "dev", "clone", vm, node)
+        if err:
+            return err
+
+        def do():
+            if body.destination == node:
+                raise OperationRefusedError("choisissez un autre nœud comme destination (ou faites un fork)")
+            if tmp_dir:
+                tmp_dir.mkdir(parents=True, exist_ok=True)
+            result = clone(node_of(node), node_of(body.destination), vm, s["username"], tmp_dir=tmp_dir)
+            audit.write(
+                "clone",
+                "ok",
+                user=s["username"],
+                ip=client_ip(request),
+                node=node,
+                vm=vm,
+                destination=body.destination,
+                branches=len(result["branches"]),
                 layers_sent=result["layers_sent"],
                 bytes_sent=result["bytes_sent"],
             )
