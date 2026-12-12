@@ -79,7 +79,13 @@ class CreateVmIn(AuthorIn):
     disk_gb: int = 10
     network: str = "default"
     ssh_key: str | None = None
+    password_hash: str | None = None
     start: bool = False
+
+
+class PasswordIn(AuthorIn):
+    password_hash: str
+    user: str | None = None
 
 
 def create_agent_app(node: LocalNode) -> FastAPI:
@@ -133,6 +139,10 @@ def create_agent_app(node: LocalNode) -> FastAPI:
     @app.delete(f"{p}/vms/{{vm}}")
     def delete_vm(vm: str, author: str, force: bool = False):
         return run(lambda: node.delete_vm(vm, author, force=force))
+
+    @app.post(f"{p}/vms/{{vm}}/password")
+    def set_password(vm: str, body: PasswordIn):
+        return run(lambda: node.set_password(vm, body.password_hash, body.author, user=body.user))
 
     @app.get(f"{p}/vms/{{vm}}/commits/{{commit}}/layers")
     def layers(vm: str, commit: str):
