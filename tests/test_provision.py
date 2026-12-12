@@ -172,7 +172,10 @@ def test_api_creation_et_suppression(settings):  # noqa: F811
     assert "web-1" in [v["name"] for v in admin.get("/api/vms").json()["vms"]]
     assert admin.post("/api/nodes/srv-test/vms", json=body, headers=ORIGIN).status_code == 409
     assert dev.delete("/api/nodes/srv-test/vms/web-1", headers=ORIGIN).status_code == 403
-    assert admin.delete("/api/nodes/srv-test/vms/web-1", headers=ORIGIN).json() == {"deleted": "web-1", "node": "srv-test"}
+    assert admin.delete("/api/nodes/srv-test/vms/web-1", headers=ORIGIN).json() == {
+        "deleted": "web-1",
+        "node": "srv-test",
+    }
     entries = [(e["action"], e["result"], e.get("user")) for e in server_audit(settings)]
     assert ("vm.creation", "refusé", "lea") in entries and ("vm.creation", "refusé", "dan") in entries
     assert ("vm.creation", "ok", "admin") in entries and ("vm.creation", "erreur", "admin") in entries

@@ -102,7 +102,9 @@ def fetch_template(directory: Path, name: str, log=print) -> dict:
         log(f"Téléchargement de {entry['url']}")
         actual = _download(entry["url"], part, entry["algo"])
         if actual != expected:
-            raise CorruptObjectError(f"empreinte {entry['algo']} différente de celle publiée : image rejetée ({filename})")
+            raise CorruptObjectError(
+                f"empreinte {entry['algo']} différente de celle publiée : image rejetée ({filename})"
+            )
         log(f"Empreinte {entry['algo']} vérifiée")
         image = directory / f"{name}.qcow2"
         tmp = directory / f"{name}.qcow2.part"

@@ -26,7 +26,9 @@ from .templates import template_meta, templates_dir
 from .versioned_vm import VersionedVM
 
 LIMITS = {"vcpus": (1, 8), "memory_mb": (256, 16384), "disk_gb": (2, 200)}
-SSH_KEY = re.compile(r"^(ssh-(ed25519|rsa)|ecdsa-sha2-nistp(256|384|521)|sk-[a-z0-9@.-]+) [A-Za-z0-9+/=]+( [^\n\r]{0,100})?$")
+SSH_KEY = re.compile(
+    r"^(ssh-(ed25519|rsa)|ecdsa-sha2-nistp(256|384|521)|sk-[a-z0-9@.-]+) [A-Za-z0-9+/=]+( [^\n\r]{0,100})?$"
+)
 
 NETWORK_CONFIG = """version: 2
 ethernets:
@@ -192,7 +194,13 @@ def create_vm(
     )
     if start:
         vmv.start(author)
-    return {**node.summary(name), "commit": first.id, "template": template, "user": meta.get("user"), "ssh_keys": len(keys)}
+    return {
+        **node.summary(name),
+        "commit": first.id,
+        "template": template,
+        "user": meta.get("user"),
+        "ssh_keys": len(keys),
+    }
 
 
 def delete_vm(node, name: str, author: str, force: bool = False) -> dict:
