@@ -8,15 +8,27 @@ journalisées dans l'audit de la VM avec le nom de l'utilisateur.
 
 from __future__ import annotations
 
+import asyncio
 import re
 from collections.abc import Callable
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from websockets.asyncio.client import connect as ws_connect
+from websockets.exceptions import WebSocketException
 
 from ..audit import AuditLog
+from ..console import (
+    CLOSE_FORBIDDEN,
+    CLOSE_NOT_FOUND,
+    CLOSE_REFUSED,
+    CLOSE_UNAUTHENTICATED,
+    CLOSE_UNAVAILABLE,
+    close_reason,
+    first_done,
+)
 from ..errors import OperationRefusedError, RefNotFoundError, VMHubError, http_status
 from ..pki import CertificateAuthority, fingerprint
 from ..transfer import transfer
@@ -102,6 +114,7 @@ def install_api(
     current: Callable,
     client_ip: Callable,
     tmp_dir: Path | None = None,
+    public_url: str | None = None,
 ) -> None:
     def auth(request: Request, minimum: str, action: str, vm: str | None = None, node: str | None = None):
         """Renvoie (session, None) ou (None, réponse d'erreur)."""
@@ -294,6 +307,68 @@ def install_api(
             return _error(http_status(exc), exc.code, exc.message)
         audit.write(action, "ok", user=s["username"], ip=ip, node=node, target=target, **details)
         return result
+
+    # ------------------------------------------------------------------ console (noVNC)
+
+    @app.websocket(base + "/console")
+    async def console(ws: WebSocket, node: str, vm: str):
+        """Écran de la VM : flux VNC relayé jusqu'à l'Agent du nœud, en TLS mutuel (rôle Développeur)."""
+        wanted = ws.scope.get("subprotocols") or []
+        await ws.accept(subprotocol="binary" if "binary" in wanted else None)
+        ip = client_ip(ws)
+        origin = ws.headers.get("origin") or ""
+        if public_url and origin.rstrip("/") != public_url.rstrip("/"):
+            audit.write("console", "refusé", ip=ip, node=node, vm=vm, reason="origine refusée", origin=origin or None)
+            await ws.close(code=CLOSE_FORBIDDEN, reason="origine refusée")
+            return
+        s = current(ws)
+        if s is None or s["stage"] != "full":
+            await ws.close(code=CLOSE_UNAUTHENTICATED, reason="connexion requise")
+            return
+        if ROLE_LEVEL[s["role"]] < ROLE_LEVEL["dev"]:
+            reason = f"rôle {s['role']} insuffisant (minimum : dev)"
+            audit.write("console", "refusé", user=s["username"], ip=ip, node=node, vm=vm, reason=reason)
+            message = f"Le rôle {ROLE_NAME[s['role']]} ne permet pas la console."
+            await ws.close(code=CLOSE_FORBIDDEN, reason=close_reason(message))
+            return
+        target = nodes().get(node)
+        if target is None:
+            await ws.close(code=CLOSE_NOT_FOUND, reason=close_reason(f"nœud inconnu : {node}"))
+            return
+        if not hasattr(target, "console_url"):
+            await ws.close(code=CLOSE_REFUSED, reason="console disponible uniquement sur les nœuds KVM")
+            return
+        audit.write("console", "ok", user=s["username"], ip=ip, node=node, vm=vm)
+        try:
+            async with ws_connect(
+                target.console_url(vm), ssl=target.ssl_context, max_size=None, open_timeout=5, compression=None
+            ) as up:
+
+                async def to_agent() -> None:
+                    try:
+                        while True:
+                            await up.send(await ws.receive_bytes())
+                    except (WebSocketDisconnect, RuntimeError, WebSocketException):
+                        pass
+
+                async def to_browser() -> None:
+                    try:
+                        async for message in up:
+                            await ws.send_bytes(message if isinstance(message, bytes) else message.encode())
+                    except (WebSocketDisconnect, RuntimeError, WebSocketException):
+                        pass
+
+                await first_done(asyncio.create_task(to_agent()), asyncio.create_task(to_browser()))
+                code, reason = up.close_code, up.close_reason
+        except (OSError, TimeoutError, WebSocketException):
+            code, reason = CLOSE_UNAVAILABLE, f"le nœud {node} est injoignable"
+        try:
+            if code and code >= 4000:
+                await ws.close(code=code, reason=close_reason(reason or ""))
+            else:
+                await ws.close()
+        except RuntimeError:
+            pass
 
     # ------------------------------------------------------------------ supervision
 

@@ -337,6 +337,15 @@ class LocalNode:
     def list_volumes(self, pool: str) -> list[dict]:
         return self.resources.list_volumes(pool)
 
+    # ------------------------------------------------------------------ console
+
+    def console_port(self, name: str) -> int:
+        """Port VNC local de la VM, pour le relais de la console (Agent → 127.0.0.1)."""
+        vmv = self.vm(name)
+        if not hasattr(vmv.hv, "vnc_port"):
+            raise OperationRefusedError("pas de console avec l'hyperviseur simulé")
+        return vmv.hv.vnc_port(name)
+
     # ------------------------------------------------------------------ supervision
 
     def stats(self) -> dict:
