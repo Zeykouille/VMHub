@@ -5,8 +5,8 @@
 | Machine | Matériel | Rôle | KVM |
 |---|---|---|---|
 | **Serveur web** | VM Oracle Cloud, Ubuntu, **ARM64 (Ampere)**, IP publique | **VMHub Server** : interface web, API, base, audit. Point d'entrée HTTPS et hub WireGuard. | Non (pas de virtualisation imbriquée) |
-| **`node-01`** | VM **Hyper-V** sur le PC (Windows 11 Pro, AMD, 32 Go), Ubuntu Server 24.04, 4 vCPU, 10 Go | Hyperviseur principal : **VMHub Agent** + libvirt + VM de démo | Oui, imbriqué dans Hyper-V |
-| **`node-02`** | Seconde VM Hyper-V, **à côté** de `node-01` (pas dedans), Ubuntu Server 24.04, 4 vCPU, 6 Go | Second hyperviseur : **VMHub Agent** + libvirt (démo multi-hyperviseur) | Oui, imbriqué dans Hyper-V |
+| **`node-01`** | VM **Hyper-V** sur le PC (Windows 11 Pro, AMD, 32 Go), Ubuntu Server 24.04, 4 vCPU, 6 Go | Hyperviseur principal : **VMHub Agent** + libvirt + VM de démo | Oui, imbriqué dans Hyper-V |
+| **`node-02`** | Seconde VM Hyper-V, **à côté** de `node-01` (pas dedans), Ubuntu Server 24.04, 4 vCPU, 4 Go | Second hyperviseur : **VMHub Agent** + libvirt (démo multi-hyperviseur) | Oui, imbriqué dans Hyper-V |
 
 ```mermaid
 flowchart TB
@@ -209,7 +209,7 @@ Le PC (Windows 11 Pro, processeur AMD 24 threads, 32 Go) héberge les nœuds dan
 
 ```powershell
 $dir = 'F:\Hyper-V'
-New-VM -Name node-01 -Generation 2 -MemoryStartupBytes 10GB -Path $dir `
+New-VM -Name node-01 -Generation 2 -MemoryStartupBytes 6GB -Path $dir `
   -NewVHDPath "$dir\node-01\node-01.vhdx" -NewVHDSizeBytes 150GB -SwitchName 'Default Switch'
 Set-VMMemory  -VMName node-01 -DynamicMemoryEnabled $false        # pas de mémoire dynamique avec l'imbrication
 Set-VMProcessor -VMName node-01 -Count 4 -ExposeVirtualizationExtensions $true
@@ -271,18 +271,18 @@ Sur `node-02`, la VM démarre depuis la branche reçue et sert sa page en une qu
 
 | Usage | RAM |
 |---|---|
-| Windows et applications (navigateur, etc.) | ~12 Go mesurés |
-| `node-01` (mémoire fixe) et ses VM de démo | 10 Go |
-| `node-02` (mémoire fixe) et ses VM de démo | 6 Go |
-| Marge | ~4 Go |
+| Windows et applications (navigateur, etc.) | ~12 à 13 Go mesurés |
+| `node-01` (mémoire fixe) et ses VM de démo | 6 Go |
+| `node-02` (mémoire fixe) et ses VM de démo | 4 Go |
+| Libre pour Windows | ~9 Go |
 
-Mesuré le 12 déc. : un nœud au repos utilise environ 0,5 Go, et `demo-web` environ 0,4 Go. `node-01` a donc été ramené de 16 à 10 Go pour faire de la place à `node-02` (`Set-VMMemory -VMName node-01 -StartupBytes 10GB`, VM arrêtée). Avec la mémoire fixe, Hyper-V refuse de démarrer une VM s'il n'a pas assez de RAM libre.
+Avec la virtualisation imbriquée, la mémoire dynamique d'Hyper-V n'est pas disponible : **chaque nœud réserve toute sa mémoire dès son démarrage**, même s'il n'en utilise qu'une partie, et Hyper-V refuse de démarrer une VM s'il manque de RAM libre. Les tailles ont donc été ajustées à l'usage mesuré le 12 déc. (nœud au repos : environ 0,5 Go ; `demo-web` : environ 0,4 Go ; `node-02` avec `demo-web` en marche : 0,9 Go) : `node-01` est passé de 16 à 6 Go et `node-02` de 6 à 4 Go (`Set-VMMemory -VMName <nœud> -StartupBytes <taille>`, VM arrêtée). Pour libérer 4 Go de plus, arrêter `node-02` quand il ne sert pas (`Stop-VM node-02`).
 
 ---
 
 ## `node-02` : le second hyperviseur
 
-Seconde VM Hyper-V, **sœur** de `node-01` : 4 vCPU, 6 Go fixes, VHDX dynamique de 100 Go. En service depuis le 12 déc.
+Seconde VM Hyper-V, **sœur** de `node-01` : 4 vCPU, 4 Go fixes, VHDX dynamique de 100 Go. En service depuis le 12 déc.
 
 Elle est installée **sans console** : image cloud Ubuntu 24.04 (serveur, pas *minimal*, pour garder les pilotes Hyper-V) convertie en VHDX, et configurée par cloud-init (nom, compte `bastien` avec clés SSH, SSH par clé seule, `wireguard-tools`, `linux-cloud-tools-virtual`, `ignore_msrs`). Préparation sur un nœud Linux :
 
@@ -298,7 +298,7 @@ qemu-img resize node-02.vhdx 100G
 Puis côté Windows, après avoir copié les deux fichiers dans `F:\Hyper-V\node-02\` :
 
 ```powershell
-New-VM -Name node-02 -Generation 2 -MemoryStartupBytes 6GB -Path F:\Hyper-V -VHDPath F:\Hyper-V\node-02\node-02.vhdx -SwitchName 'Default Switch'
+New-VM -Name node-02 -Generation 2 -MemoryStartupBytes 4GB -Path F:\Hyper-V -VHDPath F:\Hyper-V\node-02\node-02.vhdx -SwitchName 'Default Switch'
 # mêmes réglages que node-01 (mémoire fixe, 4 vCPU + imbrication, usurpation MAC, Secure Boot « Microsoft UEFI CA »)
 Add-VMDvdDrive -VMName node-02 -Path F:\Hyper-V\node-02\node-02-seed.iso    # seed cloud-init
 Set-VMFirmware -VMName node-02 -FirstBootDevice (Get-VMHardDiskDrive -VMName node-02)
