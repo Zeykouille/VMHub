@@ -60,6 +60,16 @@ class ForkIn(AuthorIn):
     rev: str = "HEAD"
 
 
+class NetworkIn(BaseModel):
+    name: str
+    mode: str = "nat"
+    cidr: str
+
+
+class PoolIn(BaseModel):
+    name: str
+
+
 def create_agent_app(node: LocalNode) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -179,5 +189,35 @@ def create_agent_app(node: LocalNode) -> FastAPI:
     @app.post(f"{p}/vms/{{vm}}/simulate-write")
     def simulate_write(vm: str, body: AuthorIn):
         return run(lambda: node.simulate_write(vm, body.author))
+
+    # ---- stockage et réseaux
+
+    @app.get(f"{p}/networks")
+    def networks():
+        return run(lambda: {"networks": node.list_networks()})
+
+    @app.post(f"{p}/networks")
+    def create_network(body: NetworkIn):
+        return run(lambda: node.create_network(body.name, body.mode, body.cidr))
+
+    @app.post(f"{p}/networks/{{name}}/start")
+    def start_network(name: str):
+        return run(lambda: node.set_network_active(name, True))
+
+    @app.post(f"{p}/networks/{{name}}/stop")
+    def stop_network(name: str):
+        return run(lambda: node.set_network_active(name, False))
+
+    @app.get(f"{p}/pools")
+    def pools():
+        return run(lambda: {"pools": node.list_pools()})
+
+    @app.post(f"{p}/pools")
+    def create_pool(body: PoolIn):
+        return run(lambda: node.create_pool(body.name))
+
+    @app.get(f"{p}/pools/{{pool}}/volumes")
+    def volumes(pool: str):
+        return run(lambda: {"volumes": node.list_volumes(pool)})
 
     return app

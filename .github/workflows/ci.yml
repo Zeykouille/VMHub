@@ -66,7 +66,7 @@ jobs:
           python3 -m venv --system-site-packages .venv-libvirt
           .venv-libvirt/bin/pip install -q -e ".[dev]"
       - name: Tests d'intégration (vraie VM KVM, diff libguestfs sur un vrai système de fichiers)
-        run: sudo -E env VMHUB_TEST_LIBVIRT=1 LIBGUESTFS_BACKEND=direct .venv-libvirt/bin/pytest -v tests/test_libvirt.py tests/test_diff.py
+        run: sudo -E env VMHUB_TEST_LIBVIRT=1 LIBGUESTFS_BACKEND=direct .venv-libvirt/bin/pytest -v tests/test_libvirt.py tests/test_diff.py tests/test_resources_libvirt.py
 
   installation:
     name: Installation d'un nœud (deploy/install.sh)
