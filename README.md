@@ -360,7 +360,7 @@ base.qcow2 ← c1.qcow2 ← c2.qcow2 ← [tête active de main]
 | `commit` | Le disque actif est figé en lecture seule et devient un commit. Un nouveau disque actif vide est créé au-dessus (`qemu-img create -f qcow2 -b <parent> -F qcow2`). |
 | `commit --live` | Snapshot externe à chaud via l'API libvirt (disque seul, atomique, système de fichiers figé si l'agent invité est présent) : la VM continue sur un nouveau disque, l'ancien devient le commit par un lien physique (sans copie). À l'arrêt de la VM, la chaîne est remise en forme (les parents pointent sur les objets figés). Validé sur une vraie VM dans la CI. |
 | `branch` | Nouveau disque actif créé à partir du commit courant. |
-| `checkout` | VM arrêtée : remplacement du disque dans la définition libvirt par le disque actif de la branche (environ 0,05 s). Refusé s'il y a des changements non commités, sauf avec `--force`. |
+| `checkout` | VM arrêtée : remplacement du disque dans la définition libvirt par le disque actif de la branche (environ 0,05 s). Refusé s'il y a des changements non commités, sauf avec `--force`. Sur la branche courante, `checkout --force <branche>` abandonne ses changements non commités (retour au dernier commit, comme `git checkout -f`). |
 | `fork` | Nouvelle VM libvirt dont le disque s'appuie sur un commit existant. |
 | `gc` | *(non réalisé, V3)* Fusion des couches intermédiaires (`qemu-img commit` / `rebase`). |
 
