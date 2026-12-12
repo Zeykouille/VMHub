@@ -382,7 +382,7 @@ vmgit diff main test-nginx
 
 ### Push / pull entre nœuds et fork (en place)
 
-- **`push` / `pull`** : comme Git, seuls les commits absents de la destination voyagent, chacun avec son disque figé (une couche qcow2). À l'arrivée, l'en-tête de chaque couche est rattaché aux objets du nœud de destination, le disque est vérifié (`qemu-img check`), puis la branche avance. Si la VM n'existe pas sur la destination, elle y est **créée** à partir de la définition d'origine (nouvel UUID, nouvelles adresses MAC).
+- **`push` / `pull`** : comme Git, seuls les commits absents de la destination voyagent, chacun avec son disque figé (une couche qcow2). À l'arrivée, l'en-tête de chaque couche est rattaché aux objets du nœud de destination, le disque est vérifié (`qemu-img check`), puis la branche avance. Si la VM n'existe pas sur la destination, elle y est **créée** à partir de la définition d'origine, avec un nouvel UUID mais les **mêmes adresses MAC** : c'est une migration, et l'invité garde ainsi son réseau même si sa configuration est liée à la MAC (cas des images cloud). Un `fork`, lui, crée une seconde VM sur le même nœud : ses adresses MAC sont renouvelées, comme toute MAC déjà prise sur le nœud de destination.
 - **Refus** : branche qui a divergé sur la destination (sauf `--force`, réservé aux admins dans l'API), VM en marche ou changements non commités sur la destination.
 - Entre hyperviseurs, c'est le **Server qui relaie les couches** d'un Agent à l'autre à travers WireGuard (`POST …/push`) : les Agents n'ont pas besoin de se faire confiance entre eux. En ligne de commande, `vmgit remote add` / `push` / `pull` fonctionnent avec le dossier de dépôts d'un autre nœud.
 - **`fork`** : copie instantanée d'une VM sur le même nœud. Les disques figés sont **partagés par liens physiques** (aucune copie) ; la nouvelle VM a son propre disque de travail et sa propre définition, puis évolue séparément. Limite : un fork dépend des disques figés de sa VM d'origine, comme un *linked clone*.
@@ -748,7 +748,6 @@ En plus de la CI, chaque fonctionnalité a été essayée sur `node-01` et `node
 - Les **longues chaînes de commits** dégradent les performances disque ; `gc`, qui les fusionnerait, n'est pas réalisé.
 - **Non réalisés** : `clone`, vignettes de commit, et tout le niveau V3 (pull requests, CI de VM, tests de chaos, `bisect`, hooks, `--with-ram`, rewind, `stash`, `cherry-pick`, `gc`, VM éphémères).
 - **Pas de suivi de progression** des opérations longues (push d'une grosse VM, création) : l'interface attend la fin de l'appel.
-- Une VM poussée sur un autre nœud reçoit une nouvelle adresse MAC ; si son système lie le réseau à la MAC (cas des images cloud par défaut), elle n'obtient pas d'adresse IP ([#63](https://github.com/Zeykouille/VMHub/issues/63)). Les VM créées depuis un modèle VMHub ne sont pas concernées.
 - Première version limitée à **un disque par VM**, au format qcow2.
 - Le diff ne prend en charge que les systèmes de fichiers lisibles par libguestfs.
 - **`node-01` et `node-02` sont deux VM Hyper-V du même PC**, avec KVM imbriqué : les performances sont inférieures à du KVM natif, et les deux nœuds tombent si le PC est éteint. C'est suffisant pour démontrer le multi-hyperviseur, pas pour de la haute disponibilité.
