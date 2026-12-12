@@ -104,6 +104,12 @@ class SimulatedHypervisor:
             raise OperationRefusedError(f"une VM « {vm} » existe déjà sur ce nœud")
         self.define(vm, disk)
 
+    def undefine(self, vm: str) -> None:
+        state = self._load()
+        self._vm(vm)
+        del state[vm]
+        self._save(state)
+
     def get_disk(self, vm: str) -> Path:
         return Path(self._vm(vm)["disk"])
 
@@ -126,6 +132,8 @@ class LibvirtHypervisor:
         except ImportError as exc:  # pragma: no cover - dépend du système
             raise HypervisorError("libvirt-python est introuvable : installez le paquet python3-libvirt.") from exc
         self._libvirt = libvirt
+        # libvirt affiche lui-même chaque erreur sur la sortie d'erreur ; on les traduit nous-mêmes
+        libvirt.registerErrorHandler(lambda *_: None, None)
         try:
             self._conn = libvirt.open(uri)
         except libvirt.libvirtError as exc:  # pragma: no cover
@@ -136,6 +144,23 @@ class LibvirtHypervisor:
             return self._conn.lookupByName(vm)
         except self._libvirt.libvirtError as exc:
             raise HypervisorError(f"VM inconnue de libvirt : « {vm} »") from exc
+
+    def define_xml(self, xml: str) -> None:  # pragma: no cover - testé sur node-01
+        """Déclare une nouvelle VM (création depuis un modèle)."""
+        try:
+            self._conn.defineXML(xml)
+        except self._libvirt.libvirtError as exc:
+            raise HypervisorError(f"définition de la VM refusée par libvirt : {exc.get_error_message()}") from exc
+
+    def undefine(self, vm: str) -> None:  # pragma: no cover - testé sur node-01
+        """Retire la VM de libvirt (ses disques sont supprimés à part, avec le dépôt)."""
+        dom = self._domain(vm)
+        lv = self._libvirt
+        flags = getattr(lv, "VIR_DOMAIN_UNDEFINE_NVRAM", 0) | getattr(lv, "VIR_DOMAIN_UNDEFINE_SNAPSHOTS_METADATA", 0)
+        try:
+            dom.undefineFlags(flags)
+        except lv.libvirtError as exc:
+            raise HypervisorError(f"suppression refusée par libvirt : {exc.get_error_message()}") from exc
 
     def exists(self, vm: str) -> bool:  # pragma: no cover
         try:

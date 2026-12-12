@@ -307,6 +307,16 @@ Start-VM node-02
 
 Ensuite : `deploy/install.sh agent`, WireGuard en `10.10.0.12` (pair déclaré sur le hub), jeton `enroll-token node-02` et enrôlement, comme pour `node-01`.
 
+### Modèles de VM et clés SSH sur chaque nœud
+
+```bash
+sudo -u vmhub vmhub-agent template-fetch ubuntu-24.04     # image officielle, empreinte SHA256 vérifiée
+sudo -u vmhub vmhub-agent template-fetch debian-12        # empreinte SHA512 vérifiée
+sudo -u vmhub vmhub-agent templates                       # catalogue du nœud
+```
+
+Les modèles sont dans `/var/lib/vmhub-agent/templates/`. Les clés SSH publiques à installer dans chaque nouvelle VM vont dans `/var/lib/vmhub-agent/authorized_keys` (propriétaire `vmhub`, une clé par ligne).
+
 Le module `kvm` est chargé avant que cloud-init écrive `/etc/modprobe.d/vmhub-kvm-imbrique.conf` : au premier démarrage, appliquer `ignore_msrs` à chaud (`echo 1 | sudo tee /sys/module/kvm/parameters/ignore_msrs`) ; c'est automatique ensuite.
 
 **Avant chaque démo**, poser un point de contrôle Hyper-V de `node-02` (`Checkpoint-VM -Name node-02 -SnapshotName demo-propre`) : on le remet à zéro avec `Restore-VMCheckpoint`.
