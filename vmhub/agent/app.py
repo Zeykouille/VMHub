@@ -70,6 +70,17 @@ class PoolIn(BaseModel):
     name: str
 
 
+class CreateVmIn(AuthorIn):
+    name: str
+    template: str
+    vcpus: int = 1
+    memory_mb: int = 1024
+    disk_gb: int = 10
+    network: str = "default"
+    ssh_key: str | None = None
+    start: bool = False
+
+
 def create_agent_app(node: LocalNode) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -89,9 +100,26 @@ def create_agent_app(node: LocalNode) -> FastAPI:
     def vms():
         return run(lambda: {"vms": node.list_vms()})
 
+    @app.post(f"{p}/vms")
+    def create_vm(body: CreateVmIn):
+        options = body.model_dump(exclude={"name", "template", "author"})
+        return run(lambda: node.create_vm(body.name, body.template, body.author, **options))
+
+    @app.get(f"{p}/stats")
+    def stats():
+        return run(node.stats)
+
+    @app.get(f"{p}/templates")
+    def templates():
+        return run(lambda: {"templates": node.list_templates()})
+
     @app.get(f"{p}/vms/{{vm}}")
     def detail(vm: str):
         return run(lambda: node.vm_detail(vm))
+
+    @app.delete(f"{p}/vms/{{vm}}")
+    def delete_vm(vm: str, author: str, force: bool = False):
+        return run(lambda: node.delete_vm(vm, author, force=force))
 
     @app.get(f"{p}/vms/{{vm}}/commits/{{commit}}/layers")
     def layers(vm: str, commit: str):

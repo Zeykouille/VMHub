@@ -100,6 +100,35 @@ def status() -> None:
     typer.echo(f"{len(vms)} VM versionnée(s) : {', '.join(vms) or 'aucune'}")
 
 
+@app.command("template-fetch")
+def template_fetch(
+    name: Annotated[str, typer.Argument(help="Modèle du catalogue : ubuntu-24.04, debian-12.")],
+) -> None:
+    """Télécharge un modèle officiel, vérifie son empreinte et l'ajoute au catalogue du nœud."""
+    from ..errors import VMHubError
+    from ..templates import fetch_template, templates_dir
+
+    try:
+        meta = fetch_template(templates_dir(agent_dir()), name, log=typer.echo)
+    except VMHubError as exc:
+        typer.echo(f"erreur : {exc.message}", err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(f"Modèle « {name} » prêt ({meta['label']}, {meta['checksum']}).")
+
+
+@app.command("templates")
+def templates_cmd() -> None:
+    """Liste les modèles disponibles sur ce nœud."""
+    from ..templates import CATALOG, list_templates, templates_dir
+
+    present = list_templates(templates_dir(agent_dir()))
+    for t in present:
+        typer.echo(f"{t['name']:<16} {t['label']:<32} {t['size'] >> 30} Go")
+    missing = sorted(set(CATALOG) - {t["name"] for t in present})
+    if missing:
+        typer.echo(f"Disponibles au téléchargement : {', '.join(missing)} (vmhub-agent template-fetch <nom>)")
+
+
 def ssl_options(base: Path) -> dict:
     pki = base / "pki"
     return {

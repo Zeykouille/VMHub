@@ -83,6 +83,14 @@ def create_base(path: Path, size: str) -> None:
     _qemu_img("create", "-q", "-f", "qcow2", str(path), size)
 
 
+def copy_standalone(src: Path, dest: Path, size_bytes: int | None = None) -> None:
+    """Copie `src` en qcow2 autonome (sans image parente), agrandie à `size_bytes` si besoin."""
+    Path(dest).parent.mkdir(parents=True, exist_ok=True)
+    _qemu_img("convert", "-q", "-O", "qcow2", str(src), str(dest))
+    if size_bytes and size_bytes > info(dest).virtual_size:
+        _qemu_img("resize", "-q", str(dest), str(size_bytes))
+
+
 def has_changes(path: Path) -> bool:
     """Vrai si l'image contient des données écrites depuis sa création (changements non commités)."""
     extents = json.loads(_qemu_img("map", "--output=json", "-U", str(path)))
