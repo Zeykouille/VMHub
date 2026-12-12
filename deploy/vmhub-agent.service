@@ -24,7 +24,8 @@ ProtectHome=yes
 ReadWritePaths=/var/lib/vmhub-agent
 PrivateTmp=yes
 ProtectKernelTunables=yes
-ProtectKernelModules=yes
+# Pas de ProtectKernelModules : il masque /lib/modules, dont libguestfs a besoin pour démarrer sa machine
+# d'inspection (vmgit diff, création de VM). vmhub n'a de toute façon pas le droit de charger un module.
 ProtectControlGroups=yes
 LockPersonality=yes
 # 0022 : QEMU (utilisateur libvirt-qemu) doit pouvoir traverser les dossiers et lire les disques figés
