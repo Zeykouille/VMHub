@@ -5,8 +5,8 @@
 | Machine | Matériel | Rôle | KVM |
 |---|---|---|---|
 | **Serveur web** | VM Oracle Cloud, Ubuntu, **ARM64 (Ampere)**, IP publique | **VMHub Server** : interface web, API, base, audit. Point d'entrée HTTPS et hub WireGuard. | Non (pas de virtualisation imbriquée) |
-| **`node-01`** | VM **Hyper-V** sur le PC (Windows 11 Pro, AMD, 32 Go), Ubuntu Server 24.04, 4 vCPU, 16 Go | Hyperviseur principal : **VMHub Agent** + libvirt + VM de démo | Oui, imbriqué dans Hyper-V |
-| **`node-02`** | Seconde VM Hyper-V, **à côté** de `node-01` (pas dedans) | Second hyperviseur : **VMHub Agent** + libvirt (démo multi-hyperviseur) | Oui, imbriqué dans Hyper-V |
+| **`node-01`** | VM **Hyper-V** sur le PC (Windows 11 Pro, AMD, 32 Go), Ubuntu Server 24.04, 4 vCPU, 10 Go | Hyperviseur principal : **VMHub Agent** + libvirt + VM de démo | Oui, imbriqué dans Hyper-V |
+| **`node-02`** | Seconde VM Hyper-V, **à côté** de `node-01` (pas dedans), Ubuntu Server 24.04, 4 vCPU, 6 Go | Second hyperviseur : **VMHub Agent** + libvirt (démo multi-hyperviseur) | Oui, imbriqué dans Hyper-V |
 
 ```mermaid
 flowchart TB
@@ -61,7 +61,7 @@ flowchart TB
 | Serveur Oracle : fail2ban sur SSH (5 essais en 10 min → banni 1 h) | Fait (30 nov.) |
 | Serveur Oracle : mises à jour de sécurité automatiques | Fait (déjà actif) |
 | Serveur Oracle : Caddy (HTTPS) | Installé. Il sert déjà d'autres sites : le site VMHub sera ajouté comme un bloc séparé, sans toucher aux autres. |
-| Serveur Oracle : hub WireGuard `wg0` (10.10.0.1, port 51820/udp), routage limité à wg0 ↔ wg0 | Fait (30 nov.) ; pair `node-01` déclaré le 12 déc. |
+| Serveur Oracle : hub WireGuard `wg0` (10.10.0.1, port 51820/udp), routage limité à wg0 ↔ wg0 | Fait (30 nov.) ; pairs `node-01` et `node-02` déclarés le 12 déc. |
 | Serveur Oracle : port 51820/udp ouvert dans `iptables` (règles sauvegardées) | Fait (30 nov.) |
 | Serveur Oracle : port 51820/udp ouvert dans la **Security List Oracle** | Fait (30 nov.), vérifié : des paquets de test arrivent jusqu'au pare-feu de la VM |
 | Serveur Oracle : utilisateur système `vmhub` (`/opt/vmhub`, sans shell) | Fait (30 nov.) |
@@ -71,7 +71,7 @@ flowchart TB
 | `node-01` : WireGuard `10.10.0.11` (environ 7 ms jusqu'au hub) | Fait (12 déc.) |
 | `node-01` : **VMHub Agent** enrôlé et actif, appel Server → Agent en TLS mutuel vérifié | Fait (12 déc.) |
 | `node-01` : VM de démo `demo-web` (Ubuntu minimal + nginx) versionnée avec vmgit, visible depuis le Server | Fait (12 déc.) |
-| `node-02` | À faire : seconde VM Hyper-V, mêmes étapes que `node-01` |
+| `node-02` : VM Hyper-V installée sans console (image cloud + cloud-init), WireGuard `10.10.0.12`, **Agent** enrôlé et actif | Fait (12 déc.) |
 
 Les clés privées WireGuard sont générées **sur chaque machine** et n'en sortent jamais. La clé publique du serveur s'obtient avec `sudo cat /etc/wireguard/server.pub` sur le serveur.
 
@@ -209,7 +209,7 @@ Le PC (Windows 11 Pro, processeur AMD 24 threads, 32 Go) héberge les nœuds dan
 
 ```powershell
 $dir = 'F:\Hyper-V'
-New-VM -Name node-01 -Generation 2 -MemoryStartupBytes 16GB -Path $dir `
+New-VM -Name node-01 -Generation 2 -MemoryStartupBytes 10GB -Path $dir `
   -NewVHDPath "$dir\node-01\node-01.vhdx" -NewVHDSizeBytes 150GB -SwitchName 'Default Switch'
 Set-VMMemory  -VMName node-01 -DynamicMemoryEnabled $false        # pas de mémoire dynamique avec l'imbrication
 Set-VMProcessor -VMName node-01 -Count 4 -ExposeVirtualizationExtensions $true
@@ -242,6 +242,7 @@ L'adresse donnée par le « Default Switch » **change à chaque redémarrage de
 | La VM imbriquée semble figée, `Unhandled WRMSR(0xc0010007)` dans `dmesg` du nœud | L'invité écrit dans un compteur de performance AMD que KVM ne gère pas sous Hyper-V | `options kvm ignore_msrs=1 report_ignored_msrs=0` dans `/etc/modprobe.d/vmhub-kvm-imbrique.conf`, et `<pmu state='off'/>` dans la définition de la VM (`virt-install --xml './features/pmu/@state=off'`) |
 | Image cloud *minimal* : cloud-init ne démarre pas, pas de réseau ni de clé SSH | Son noyau `linux-kvm` n'a pas de pilote SATA : le CD-ROM de configuration (`cidata`) est invisible | Brancher le seed en disque **virtio** : `--disk path=seed.iso,format=raw,bus=virtio,readonly=on` |
 | `install.sh` échoue avec `set: pipefail: invalid option name` | Dépôt copié depuis Windows avec `core.autocrlf=true` : scripts en CRLF | `.gitattributes` impose `eol=lf` ; pour une copie, `git -c core.autocrlf=false archive` |
+| VM poussée sur un autre nœud : elle démarre mais n'obtient pas d'adresse IP | À l'import, VMHub donne une nouvelle adresse MAC à la VM (pas de doublon sur le réseau), alors que le netplan écrit par cloud-init est lié à l'ancienne MAC | Dans l'invité : `network: {config: disabled}` pour cloud-init et un netplan qui reconnaît l'interface par son nom (`match: {name: "en*"}`), puis commit |
 
 ### VM de démo sur `node-01`
 
@@ -253,22 +254,62 @@ sudo -u vmhub vmgit init demo-web /var/lib/vmhub-agent/repos/demo-web --disk <di
 
 Le disque doit appartenir à `vmhub` : vmgit le **déplace** dans le dépôt, puis fait pointer la définition libvirt sur `.vmgit/worktree/<branche>.qcow2`.
 
+Historique de `demo-web` : `v1` (commit initial), `v2` (page d'accueil modifiée), `v3` (réseau indépendant de la MAC).
+
+### Démo multi-hyperviseur (12 déc.)
+
+`demo-web` a été envoyée de `node-01` à `node-02` par le Server, qui relaie les couches d'un Agent à l'autre en TLS mutuel (même code que `POST …/push`) :
+
+| Envoi | Couches envoyées | Volume | Durée |
+|---|---|---|---|
+| Premier `push` (`v2`) | 2 sur 2 | 1,01 Go | 128 s (environ 8 Mo/s, aller-retour par le serveur Oracle) |
+| `push` suivant (`v3`) | 1 sur 3 | 21 Mo | 3 s |
+
+Sur `node-02`, la VM démarre depuis la branche reçue et sert sa page en une quinzaine de secondes.
+
 ### Répartition de la mémoire (32 Go)
 
 | Usage | RAM |
 |---|---|
-| Windows | ~6 Go |
-| `node-01` (mémoire fixe) et ses VM de démo | 16 Go |
-| `node-02` (mémoire fixe) et ses VM de démo | 8 Go |
-| Marge | ~2 Go |
+| Windows et applications (navigateur, etc.) | ~12 Go mesurés |
+| `node-01` (mémoire fixe) et ses VM de démo | 10 Go |
+| `node-02` (mémoire fixe) et ses VM de démo | 6 Go |
+| Marge | ~4 Go |
+
+Mesuré le 12 déc. : un nœud au repos utilise environ 0,5 Go, et `demo-web` environ 0,4 Go. `node-01` a donc été ramené de 16 à 10 Go pour faire de la place à `node-02` (`Set-VMMemory -VMName node-01 -StartupBytes 10GB`, VM arrêtée). Avec la mémoire fixe, Hyper-V refuse de démarrer une VM s'il n'a pas assez de RAM libre.
 
 ---
 
 ## `node-02` : le second hyperviseur
 
-- Seconde VM Hyper-V, **sœur** de `node-01` : 4 vCPU, 8 Go fixes, VHDX dynamique de 100 Go, même création et même installation que `node-01`.
-- WireGuard en `10.10.0.12`, puis installation et enrôlement de son Agent.
-- **Avant chaque démo**, poser un point de contrôle Hyper-V de `node-02` (`Checkpoint-VM -Name node-02 -SnapshotName demo-propre`) : on le remet à zéro avec `Restore-VMCheckpoint`.
+Seconde VM Hyper-V, **sœur** de `node-01` : 4 vCPU, 6 Go fixes, VHDX dynamique de 100 Go. En service depuis le 12 déc.
+
+Elle est installée **sans console** : image cloud Ubuntu 24.04 (serveur, pas *minimal*, pour garder les pilotes Hyper-V) convertie en VHDX, et configurée par cloud-init (nom, compte `bastien` avec clés SSH, SSH par clé seule, `wireguard-tools`, `linux-cloud-tools-virtual`, `ignore_msrs`). Préparation sur un nœud Linux :
+
+```bash
+curl -fsSLO https://cloud-images.ubuntu.com/noble/current/SHA256SUMS
+curl -fsSLO https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
+sha256sum -c --ignore-missing SHA256SUMS
+cloud-localds node-02-seed.iso user-data                       # user-data : #cloud-config
+qemu-img convert -O vhdx -o subformat=dynamic noble-server-cloudimg-amd64.img node-02.vhdx
+qemu-img resize node-02.vhdx 100G
+```
+
+Puis côté Windows, après avoir copié les deux fichiers dans `F:\Hyper-V\node-02\` :
+
+```powershell
+New-VM -Name node-02 -Generation 2 -MemoryStartupBytes 6GB -Path F:\Hyper-V -VHDPath F:\Hyper-V\node-02\node-02.vhdx -SwitchName 'Default Switch'
+# mêmes réglages que node-01 (mémoire fixe, 4 vCPU + imbrication, usurpation MAC, Secure Boot « Microsoft UEFI CA »)
+Add-VMDvdDrive -VMName node-02 -Path F:\Hyper-V\node-02\node-02-seed.iso    # seed cloud-init
+Set-VMFirmware -VMName node-02 -FirstBootDevice (Get-VMHardDiskDrive -VMName node-02)
+Start-VM node-02
+```
+
+Ensuite : `deploy/install.sh agent`, WireGuard en `10.10.0.12` (pair déclaré sur le hub), jeton `enroll-token node-02` et enrôlement, comme pour `node-01`.
+
+Le module `kvm` est chargé avant que cloud-init écrive `/etc/modprobe.d/vmhub-kvm-imbrique.conf` : au premier démarrage, appliquer `ignore_msrs` à chaud (`echo 1 | sudo tee /sys/module/kvm/parameters/ignore_msrs`) ; c'est automatique ensuite.
+
+**Avant chaque démo**, poser un point de contrôle Hyper-V de `node-02` (`Checkpoint-VM -Name node-02 -SnapshotName demo-propre`) : on le remet à zéro avec `Restore-VMCheckpoint`.
 
 ---
 
