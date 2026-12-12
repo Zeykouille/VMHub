@@ -555,7 +555,20 @@ Après connexion (mot de passe + MFA), l'onglet **Versions** d'une VM affiche le
 | `POST /api/vms/{vm}/tags` | Développeur | Poser un tag |
 | `POST /api/vms/{vm}/simulate-write` | Développeur | Hyperviseur simulé uniquement |
 
-Chaque refus de droits est journalisé dans l'audit du Server ; chaque opération sur une VM, réussie ou refusée, dans l'audit de la VM. Les autres onglets (console, ressources, nœuds `node-01` / `node-02`) restent simulés en attendant les Agents.
+Chaque refus de droits est journalisé dans l'audit du Server ; chaque opération sur une VM, réussie ou refusée, dans l'audit de la VM.
+
+**Stockage et réseaux (en place)** : les onglets **Stockage** et **Réseaux** affichent les vrais pools et réseaux libvirt de chaque nœud, à travers son Agent.
+
+| Route | Rôle minimum | Effet |
+|---|---|---|
+| `GET /api/storage` | Lecteur | Pools de tous les nœuds : type, chemin, occupation, nombre de volumes |
+| `GET /api/nodes/{nœud}/pools/{pool}/volumes` | Lecteur | Volumes d'un pool : format, taille, espace occupé |
+| `POST /api/nodes/{nœud}/pools` | Admin | Crée un pool de type dossier (`/var/lib/libvirt/pools/<nom>`), démarré automatiquement |
+| `GET /api/networks` | Lecteur | Réseaux de tous les nœuds : mode (NAT / isolé), sous-réseau, pont, état |
+| `POST /api/nodes/{nœud}/networks` | Admin | Crée un réseau NAT ou isolé (sous-réseau privé /16 à /28, DHCP), démarré automatiquement |
+| `POST /api/nodes/{nœud}/networks/{nom}/start` · `…/stop` | Admin | Démarre · arrête un réseau ; l'arrêt est refusé si une VM en marche l'utilise |
+
+Chaque création, démarrage ou arrêt est journalisé dans l'audit du Server, réussi ou en erreur. Les erreurs de libvirt sont traduites en messages clairs (nom invalide, sous-réseau public ou qui chevauche un réseau existant, réseau utilisé…). Un nœud injoignable est signalé sans bloquer les autres. La console, les modèles de VM et la supervision restent simulés dans l'interface.
 
 ---
 
@@ -639,7 +652,9 @@ Des **extraits réels** du journal du Server et du journal d'une VM sont dans [d
 - La **sauvegarde de la RAM** occupe autant d'espace que la mémoire de la VM.
 - Première version limitée à **un disque par VM**, au format qcow2.
 - Le diff ne prend en charge que les systèmes de fichiers lisibles par libguestfs.
-- **`node-02` est imbriqué dans `node-01`** : ses performances sont inférieures, et les deux nœuds tombent si le PC est éteint. C'est suffisant pour démontrer le multi-hyperviseur, pas pour de la haute disponibilité.
+- **`node-01` et `node-02` sont deux VM Hyper-V du même PC**, avec KVM imbriqué : les performances sont inférieures à du KVM natif, et les deux nœuds tombent si le PC est éteint. C'est suffisant pour démontrer le multi-hyperviseur, pas pour de la haute disponibilité.
+- **Stockage et réseaux en version simple** : pas de suppression de pool ou de réseau depuis l'interface, pools de type dossier uniquement, et pas encore de choix du réseau à la création d'une VM.
+- **Console noVNC, modèles de VM et supervision** ne sont pas branchés : ces écrans de l'interface restent des maquettes.
 - Si le PC est éteint, l'interface reste en ligne mais n'a plus de nœud à piloter.
 
 ---

@@ -145,3 +145,23 @@ class AgentNode:
 
     def simulate_write(self, name: str, author: str) -> dict:
         return self._call("POST", f"{self._vm(name)}/simulate-write", json={"author": author})
+
+    # ---- stockage et réseaux
+
+    def list_networks(self) -> list[dict]:
+        return self._call("GET", "/networks")["networks"]
+
+    def create_network(self, name: str, mode: str, cidr: str) -> dict:
+        return self._call("POST", "/networks", json={"name": name, "mode": mode, "cidr": cidr})
+
+    def set_network_active(self, name: str, active: bool) -> dict:
+        return self._call("POST", f"/networks/{quote(name, safe='')}/{'start' if active else 'stop'}")
+
+    def list_pools(self) -> list[dict]:
+        return self._call("GET", "/pools")["pools"]
+
+    def create_pool(self, name: str) -> dict:
+        return self._call("POST", "/pools", json={"name": name})
+
+    def list_volumes(self, pool: str) -> list[dict]:
+        return self._call("GET", f"/pools/{quote(pool, safe='')}/volumes")["volumes"]
