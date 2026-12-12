@@ -43,7 +43,8 @@ def test_identique_a_openssl(password):
 def test_hachage_et_regles():
     h1, h2 = hash_password("bonjour123"), hash_password("bonjour123")
     assert h1.startswith("$6$") and h1 != h2  # sel aléatoire
-    for bad in ("court", "a" * 129, "avec\nretour"):
+    assert hash_password("a").startswith("$6$")  # pas de longueur minimale
+    for bad in ("", "a" * 129, "avec\nretour"):
         with pytest.raises(InvalidRefNameError):
             hash_password(bad)
 
@@ -84,8 +85,8 @@ def test_api_mot_de_passe(settings, monkeypatch):  # noqa: F811
     body = {"name": "web-1", "template": "mini", "disk_gb": 2, "password": "secret-console-42"}
     r = admin.post("/api/nodes/srv-test/vms", json=body, headers=ORIGIN)
     assert r.status_code == 200 and r.json()["password"] is True
-    trop_court = {**body, "name": "web-2", "password": "court"}
-    assert admin.post("/api/nodes/srv-test/vms", json=trop_court, headers=ORIGIN).status_code == 400
+    trop_long = {**body, "name": "web-2", "password": "a" * 129}
+    assert admin.post("/api/nodes/srv-test/vms", json=trop_long, headers=ORIGIN).status_code == 400
 
     url = "/api/nodes/srv-test/vms/web-1/password"
     lecteur = client_as(settings, "lecteur", username="lea")
@@ -93,7 +94,7 @@ def test_api_mot_de_passe(settings, monkeypatch):  # noqa: F811
     dev = client_as(settings, "dev", username="dan")
     r = dev.post(url, json={"password": "secret-console-42"}, headers=ORIGIN)
     assert r.status_code == 409 and "KVM" in r.json()["error"]["message"]  # hyperviseur simulé
-    assert dev.post(url, json={"password": "court"}, headers=ORIGIN).status_code == 400
+    assert dev.post(url, json={"password": ""}, headers=ORIGIN).status_code == 400
 
     entries = [(e["action"], e["result"], e.get("user")) for e in server_audit(settings)]
     assert ("vm.mot-de-passe", "refusé", "lea") in entries and ("vm.mot-de-passe", "erreur", "dan") in entries
