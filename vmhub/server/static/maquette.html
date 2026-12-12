@@ -394,7 +394,13 @@ function renderTree() {
 }
 
 // ------------------------------------------------------------------ vues
-function spark(seed, h = 80) {
+function spark(seed, h = 80, values = null, color = "var(--success)") {
+  if (values) {
+    const vals = values.map((x) => (x == null ? 0 : x)), n = Math.max(vals.length - 1, 1);
+    if (!vals.length) return '<div class="muted" style="font-size:12px">Mesures en cours…</div>';
+    const pts = vals.map((v, i) => `${Math.round(i * 273 / n)},${(h - Math.min(100, v) * h / 100).toFixed(1)}`);
+    return `<svg viewBox="0 0 273 ${h}" width="100%" height="${h}" preserveAspectRatio="none"><polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="2"/></svg>`;
+  }
   let pts = [], v = 30 + seed.length;
   for (let i = 0; i < 40; i++) { v = Math.max(5, Math.min(90, v + Math.sin(i * 1.7 + seed.length) * 9)); pts.push(`${i * 7},${h - v * h / 100}`); }
   return `<svg viewBox="0 0 273 ${h}" width="100%" height="${h}" preserveAspectRatio="none"><polyline points="${pts.join(" ")}" fill="none" stroke="var(--success)" stroke-width="2"/></svg>`;
@@ -405,16 +411,18 @@ function viewDatacenter() {
   let h = `<div class="page-head"><h1>Datacenter</h1></div><div class="sub">Vue d'ensemble de la plateforme</div>
   <div class="toolbar"><button class="btn primary" data-act="create">${ic("plus")}Nouvelle VM</button><button class="btn" data-act="enroll">${ic("server")}Ajouter un nœud</button></div>
   <div class="grid">
-    <div class="Box Box-body"><div class="muted">Nœuds</div><div class="stat">${Object.keys(state.nodes).length}</div><div class="muted">tous en ligne</div></div>
+    <div class="Box Box-body"><div class="muted">Nœuds</div><div class="stat">${Object.keys(state.nodes).length}</div><div class="muted">${(() => { const off = Object.values(state.nodes).filter((x) => x.online === false).length; return off ? `<span style="color:var(--danger)">${off} injoignable(s)</span>` : "tous en ligne"; })()}</div></div>
     <div class="Box Box-body"><div class="muted">Machines virtuelles</div><div class="stat">${state.vms.length}</div><div class="muted">${on} en marche · ${state.vms.length - on} arrêtées</div></div>
     <div class="Box Box-body"><div class="muted">Commits aujourd'hui</div><div class="stat">${state.repo["debian-lab"].commits.length}</div><div class="muted">sur 1 VM versionnée active</div></div>
   </div>
   <h2 style="margin:24px 0 8px">Nœuds</h2><div class="Box">`;
   for (const [n, node] of Object.entries(state.nodes)) {
-    const rp = Math.round(node.ram[0] / node.ram[1] * 100);
-    h += `<div class="Box-row click" data-node="${n}">${ic("server")}<div style="flex:1;min-width:0"><a href="#"><b>${n}</b></a> <span class="Label success">en ligne</span><div class="muted" style="font-size:12px">${node.label} · ${node.ip}</div></div>
-      <div style="width:160px"><div class="muted" style="font-size:12px">CPU ${node.cpu} %</div>${progress(node.cpu)}</div>
-      <div style="width:160px"><div class="muted" style="font-size:12px">RAM ${node.ram[0]} / ${node.ram[1]} Go</div>${progress(rp)}</div></div>`;
+    const rp = node.ram[1] ? Math.round(node.ram[0] / node.ram[1] * 100) : 0, dp = node.disk && node.disk[1] ? Math.round(node.disk[0] / node.disk[1] * 100) : 0;
+    const badge = node.online === false ? `<span class="Label" style="color:var(--danger);border-color:var(--danger)">injoignable</span>` : `<span class="Label success">en ligne</span>`;
+    h += `<div class="Box-row click" data-node="${n}">${ic("server")}<div style="flex:1;min-width:0"><a href="#"><b>${n}</b></a> ${badge}<div class="muted" style="font-size:12px">${node.online === false ? esc(node.error || "") : `${node.label} · ${node.ip}`}</div></div>
+      <div style="width:140px"><div class="muted" style="font-size:12px">CPU ${node.cpu} %</div>${progress(node.cpu)}</div>
+      <div style="width:140px"><div class="muted" style="font-size:12px">RAM ${node.ram[0]} / ${node.ram[1]} Go</div>${progress(rp)}</div>
+      <div style="width:140px"><div class="muted" style="font-size:12px">Disque ${node.disk ? `${node.disk[0]} / ${node.disk[1]} Go` : "—"}</div>${progress(dp)}</div></div>`;
   }
   return h + "</div>";
 }
@@ -426,8 +434,10 @@ function viewNode(n, cur) {
   if (cur === "Résumé") {
     const rp = Math.round(node.ram[0] / node.ram[1] * 100), dp = Math.round(node.disk[0] / node.disk[1] * 100);
     h += `<div class="grid"><div class="Box"><div class="Box-header"><h2 style="font-size:14px">Charge</h2></div><div class="Box-body">CPU (${node.cores} cœurs) · ${node.cpu} %${progress(node.cpu)}Mémoire · ${node.ram[0]} / ${node.ram[1]} Go${progress(rp)}Disque · ${node.disk[0]} / ${node.disk[1]} Go${progress(dp)}</div></div>
-    <div class="Box"><div class="Box-header"><h2 style="font-size:14px">CPU — 30 dernières minutes</h2></div><div class="Box-body">${spark(n)}</div></div>
-    <div class="Box"><div class="Box-header"><h2 style="font-size:14px">Informations</h2></div><div class="Box-body kv"><div>Hyperviseur</div><div>KVM / QEMU 8.2</div><div>libvirt</div><div>10.0</div><div>Agent</div><div>vmhub-agent 0.1.0</div><div>Dernier contact</div><div>il y a 2 s</div></div></div></div>`;
+    ${node.history ? `<div class="Box"><div class="Box-header"><h2 style="font-size:14px">CPU et mémoire — en direct</h2></div><div class="Box-body">${spark(n, 80, node.history.map((x) => x.cpu))}${spark(n, 50, node.history.map((x) => x.memory), "#58a6ff")}<div class="muted" style="font-size:12px">Vert : CPU · bleu : mémoire · un point toutes les 10 s (${node.history.length} relevés)</div></div></div>
+    <div class="Box"><div class="Box-header"><h2 style="font-size:14px">Informations</h2></div><div class="Box-body kv"><div>Machine</div><div>${esc(node.host || "—")}</div><div>Noyau</div><div>${esc(node.kernel || "—")}</div><div>Charge (1 min)</div><div>${node.load ?? "—"}</div><div>Réseau</div><div>↓ ${rate(node.rx)} · ↑ ${rate(node.tx)}</div><div>Allumé depuis</div><div>${node.uptime ? dur(node.uptime) : "—"}</div><div>Dernier contact</div><div>${node.seen ? new Date(node.seen * 1000).toLocaleTimeString("fr-FR") : "—"}</div></div></div></div>`
+    : `<div class="Box"><div class="Box-header"><h2 style="font-size:14px">CPU — 30 dernières minutes</h2></div><div class="Box-body">${spark(n)}</div></div>
+    <div class="Box"><div class="Box-header"><h2 style="font-size:14px">Informations</h2></div><div class="Box-body kv"><div>Hyperviseur</div><div>KVM / QEMU 8.2</div><div>libvirt</div><div>10.0</div><div>Agent</div><div>vmhub-agent 0.1.0</div><div>Dernier contact</div><div>il y a 2 s</div></div></div></div>`}`;
   } else if (cur === "Machines virtuelles") h += vmTable(state.vms.filter((v) => v.node === n));
   else if (cur === "Stockage") h += poolTable(state.pools.filter((p) => p.node === n));
   else h += netTable(state.nets.filter((x) => x.node === n));
@@ -611,6 +621,7 @@ async function loadReal() {
     }
     await loadResources(realNodes);
     for (const v of d.vms) await refreshReal(v.name, v.node);
+    startStats();
     if (d.vms.length) { state.sel = { type: "vm", name: `${d.vms[0].node}/${d.vms[0].name}` }; state.tab.vm = "Versions"; } render();
     toast(`${d.vms.length} VM versionnée(s) chargée(s) depuis le serveur.`);
   } catch (e) { toast("Données réelles indisponibles : " + e.message, true); }
@@ -628,6 +639,33 @@ async function loadResources(realNodes) {
   } catch (e) { toast("Stockage et réseaux indisponibles : " + e.message, true); }
 }
 const realNode = (n) => REAL.on && state.nodes[n] && state.nodes[n].real;
+const rate = (b) => (b == null ? "—" : b >= 1048576 ? `${(b / 1048576).toFixed(1).replace(".", ",")} Mo/s` : `${Math.round(b / 1024)} Ko/s`);
+const dur = (sec) => { const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60); return d ? `${d} j ${h} h` : h ? `${h} h ${m} min` : `${m} min`; };
+let statsTimer = null;
+async function pollStats() {
+  /* mesures en direct (supervision) : nœuds, VM, historique court gardé par le Server */
+  try {
+    const d = await api("GET", "/api/stats");
+    for (const n of d.nodes) {
+      const node = state.nodes[n.name];
+      if (!node) continue;
+      if (node.online !== false && n.status !== "en ligne") toast(`Alerte : le nœud ${n.name} est injoignable.`, true);
+      node.online = n.status === "en ligne"; node.error = n.error; node.history = n.history;
+      if (!n.stats) continue;
+      const st = n.stats, last = n.history[n.history.length - 1] || {};
+      Object.assign(node, { cpu: Math.round(st.cpu_percent ?? 0), cores: st.cores, ram: [go(st.memory_used || 0), go(st.memory_total || 0)], disk: [go(st.disk_used), go(st.disk_total)],
+        load: st.load1, host: st.hostname, kernel: st.kernel, uptime: st.uptime, seen: st.time, rx: last.rx_rate, tx: last.tx_rate });
+      if (last.disk >= d.disk_threshold && !node.diskWarned) { node.diskWarned = true; toast(`Alerte : disque de ${n.name} à ${last.disk} %.`, true); }
+      for (const m of st.vms || []) {
+        const v = state.vms.find((x) => x.node === n.name && x.name === m.name);
+        if (v) Object.assign(v, { status: m.running ? "on" : "off", ip: m.ip || "—", ...(m.vcpus ? { cpu: m.vcpus } : {}), ...(m.memory ? { ram: go(m.memory) } : {}), load: m.cpu_percent });
+      }
+    }
+    const t = state.sel.type, tab = state.tab[t] || "Résumé";
+    if (!$("#overlay").classList.contains("open") && (t === "datacenter" || (t === "node" && ["Résumé", "Machines virtuelles"].includes(tab)))) render();
+  } catch (e) { /* le prochain relevé réessaiera */ }
+}
+function startStats() { if (!statsTimer) { pollStats(); statsTimer = setInterval(pollStats, 10000); } }
 async function resourceAct(a, el, node) {
   const nodes = Object.keys(state.nodes).filter(realNode), t0 = performance.now();
   const secs = () => ((performance.now() - t0) / 1000).toFixed(2).replace(".", ",") + " s";

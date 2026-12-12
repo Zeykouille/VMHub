@@ -22,6 +22,7 @@ from ..pki import CertificateAuthority, fingerprint
 from ..transfer import transfer
 from . import security as sec
 from .db import Database
+from .monitor import Monitor
 
 ROLE_LEVEL = {"lecteur": 0, "dev": 1, "admin": 2}
 ROLE_NAME = {"lecteur": "Lecteur", "dev": "Développeur", "admin": "Admin"}
@@ -293,6 +294,22 @@ def install_api(
             return _error(http_status(exc), exc.code, exc.message)
         audit.write(action, "ok", user=s["username"], ip=ip, node=node, target=target, **details)
         return result
+
+    # ------------------------------------------------------------------ supervision
+
+    monitor = Monitor(audit)
+
+    @app.get("/api/stats")
+    def stats(request: Request):
+        """Mesures en direct de tous les nœuds et de leurs VM, avec un historique court (graphiques)."""
+        _, err = auth(request, "lecteur", "api.stats")
+        if err:
+            return err
+        return {
+            "nodes": monitor.sample(nodes()),
+            "interval": monitor.interval,
+            "disk_threshold": monitor.disk_threshold,
+        }
 
     # ------------------------------------------------------------------ modèles, création et suppression de VM
 

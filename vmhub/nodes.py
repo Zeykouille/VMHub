@@ -337,6 +337,20 @@ class LocalNode:
     def list_volumes(self, pool: str) -> list[dict]:
         return self.resources.list_volumes(pool)
 
+    # ------------------------------------------------------------------ supervision
+
+    def stats(self) -> dict:
+        from .monitoring import collect
+
+        names = self.vm_names()
+        data = collect(self.repos_dir.parent, self.hypervisor, names)
+        if self.hypervisor != "libvirt":  # hyperviseur simulé : état des VM versionnées, sans mesures
+            data["vms"] = [
+                {"name": v["name"], "running": v["running"], "versioned": True, "cpu_percent": None, "ip": None}
+                for v in self.list_vms()
+            ]
+        return {"node": self.name, **data}
+
     # ------------------------------------------------------------------ modèles, création et suppression de VM
 
     def list_templates(self) -> list[dict]:

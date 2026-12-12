@@ -146,6 +146,9 @@ class AgentNode:
     def simulate_write(self, name: str, author: str) -> dict:
         return self._call("POST", f"{self._vm(name)}/simulate-write", json={"author": author})
 
+    def stats(self) -> dict:
+        return self._call("GET", "/stats", timeout=15)
+
     # ---- modèles, création et suppression de VM
 
     def list_templates(self) -> list[dict]:
