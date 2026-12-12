@@ -173,9 +173,9 @@ flowchart TB
         SERVER --- SLOG
     end
 
-    subgraph PC["PC physique — Ubuntu — 32 Go RAM — KVM natif"]
+    subgraph PC["PC — Windows 11 Pro — Hyper-V — 32 Go RAM"]
         direction TB
-        subgraph N1["node-01 · 10.10.0.11"]
+        subgraph N1["node-01 · 10.10.0.11 — VM Hyper-V, KVM imbriqué"]
             direction TB
             A1["VMHub Agent"]
             LV1["libvirt + KVM/QEMU"]
@@ -185,7 +185,7 @@ flowchart TB
             VMA["VM de démo<br/>Alpine · Debian"]
             LV1 --> VMA
         end
-        subgraph N2["node-02 · 10.10.0.12 — VM imbriquée créée par VMHub"]
+        subgraph N2["node-02 · 10.10.0.12 — VM Hyper-V sœur, KVM imbriqué"]
             direction TB
             A2["VMHub Agent"]
             LV2["libvirt + KVM/QEMU"]
@@ -195,7 +195,6 @@ flowchart TB
             VMB["VM de démo"]
             LV2 --> VMB
         end
-        LV1 -. "héberge" .-> N2
     end
 
     USERS -- "HTTPS" --> CADDY
