@@ -87,7 +87,12 @@ class Monitor:
                 status = ONLINE if stats is not None else OFFLINE
                 point = self._point(name, stats) if stats is not None else None
                 self._alerts(name, status, error, point)
-                entry = {"name": name, "kind": nodes[name].kind, "status": status, "history": list(self._history.get(name, []))}
+                entry = {
+                    "name": name,
+                    "kind": nodes[name].kind,
+                    "status": status,
+                    "history": list(self._history.get(name, [])),
+                }
                 if stats is not None:
                     entry["stats"] = stats
                 else:
