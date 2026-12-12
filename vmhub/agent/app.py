@@ -105,6 +105,10 @@ def create_agent_app(node: LocalNode) -> FastAPI:
         options = body.model_dump(exclude={"name", "template", "author"})
         return run(lambda: node.create_vm(body.name, body.template, body.author, **options))
 
+    @app.get(f"{p}/stats")
+    def stats():
+        return run(node.stats)
+
     @app.get(f"{p}/templates")
     def templates():
         return run(lambda: {"templates": node.list_templates()})
