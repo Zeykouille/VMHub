@@ -5,23 +5,29 @@ Création, en une opération :
 2. configuration cloud-init écrite **dans le disque** (`/var/lib/cloud/seed/nocloud/`, avec libguestfs) :
    nom de la machine, clés SSH, réseau en DHCP reconnu par le nom de l'interface et non par son
    adresse MAC (la VM garde son réseau après un push ou un fork) — pas de disque de configuration
-   à garder branché ;
+   à garder branché ; mot de passe du compte par défaut s'il est donné (haché, pour la console) ;
 3. définition de la VM dans libvirt (virtio, VNC local uniquement) ;
 4. `vmgit init` : le disque devient le commit initial, la VM est versionnée dès sa création.
 
 En cas d'échec à n'importe quelle étape, tout ce qui a été créé est retiré.
+
+`set_vm_password` change ensuite le mot de passe d'un compte d'une VM existante (VM arrêtée) en
+écrivant /etc/shadow dans son disque actif : la modification apparaît comme un changement non commité.
 """
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
+import time
 import uuid
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 from . import disks
 from .errors import InvalidRefNameError, OperationRefusedError, RefNotFoundError, VMHubError
+from .passwords import check_account, check_hash, login_account, set_shadow_password
 from .templates import template_meta, templates_dir
 from .versioned_vm import VersionedVM
 
@@ -64,11 +70,21 @@ def authorized_keys(agent_dir: Path, extra: str | None) -> list[str]:
     return list(dict.fromkeys(keys))
 
 
-def seed_files(name: str, keys: list[str]) -> dict[str, str]:
+def seed_files(name: str, keys: list[str], user: str | None = None, password_hash: str | None = None) -> dict[str, str]:
+    # ssh_pwauth reste à false : le mot de passe sert à la console, SSH reste réservé aux clés
     user_data = ["#cloud-config", f"hostname: {name}", "ssh_pwauth: false"]
     if keys:
         user_data.append("ssh_authorized_keys:")
         user_data += [f"  - {k}" for k in keys]
+    if password_hash:
+        check_hash(password_hash)
+        check_account(user or "")
+        user_data += [
+            "chpasswd:",
+            "  expire: false",
+            "  users:",
+            f"    - {{name: {user}, password: '{password_hash}', type: hash}}",
+        ]
     return {
         "meta-data": f"instance-id: {name}-{uuid.uuid4().hex[:8]}\nlocal-hostname: {name}\n",
         "user-data": "\n".join(user_data) + "\n",
@@ -76,31 +92,57 @@ def seed_files(name: str, keys: list[str]) -> dict[str, str]:
     }
 
 
-def inject_cloud_init(disk: Path, files: dict[str, str]) -> None:  # pragma: no cover - testé sur node-01
-    """Écrit la configuration cloud-init NoCloud dans le système de fichiers du disque."""
+def _edit_disk(disk: Path, edit):  # pragma: no cover - testé sur node-01
+    """Monte le système de la VM en écriture (libguestfs), applique `edit(g)` et démonte proprement."""
     try:
         import guestfs  # type: ignore[import-not-found]
     except ImportError as exc:
         raise ProvisionError("libguestfs est introuvable : installez python3-guestfs") from exc
+    # lancé avec « sudo -u vmhub », XDG_RUNTIME_DIR peut désigner un dossier où libguestfs ne peut pas écrire
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if runtime and not os.access(runtime, os.W_OK):
+        os.environ.pop("XDG_RUNTIME_DIR")
     g = guestfs.GuestFS(python_return_dict=True)
     try:
         g.add_drive_opts(str(disk), format="qcow2", readonly=0)
         g.launch()
         roots = g.inspect_os()
         if not roots:
-            raise ProvisionError("aucun système d'exploitation reconnu dans le modèle")
+            raise ProvisionError("aucun système d'exploitation reconnu dans le disque")
         mounts = g.inspect_get_mountpoints(roots[0])
         for mountpoint in sorted(mounts, key=len):
             g.mount(mounts[mountpoint], mountpoint)
+        result = edit(g)
+        g.umount_all()
+        g.shutdown()
+        return result
+    except RuntimeError as exc:
+        raise ProvisionError(f"modification du disque impossible (libguestfs) : {exc}") from exc
+    finally:
+        g.close()
+
+
+def inject_cloud_init(disk: Path, files: dict[str, str]) -> None:  # pragma: no cover - testé sur node-01
+    """Écrit la configuration cloud-init NoCloud dans le système de fichiers du disque."""
+
+    def edit(g):
         g.mkdir_p("/var/lib/cloud/seed/nocloud")
         for filename, content in files.items():
             g.write(f"/var/lib/cloud/seed/nocloud/{filename}", content.encode())
-        g.umount_all()
-        g.shutdown()
-    except RuntimeError as exc:
-        raise ProvisionError(f"configuration du disque impossible (libguestfs) : {exc}") from exc
-    finally:
-        g.close()
+
+    _edit_disk(disk, edit)
+
+
+def write_password(disk: Path, user: str | None, password_hash: str) -> str:  # pragma: no cover - node-01
+    """Remplace le mot de passe du compte dans /etc/shadow du disque ; renvoie le nom du compte."""
+    today = int(time.time() // 86400)
+
+    def edit(g):
+        account = login_account(g.cat("/etc/passwd"), user)
+        g.write("/etc/shadow", set_shadow_password(g.cat("/etc/shadow"), account, password_hash, today).encode())
+        return account
+
+    return _edit_disk(disk, edit)
 
 
 def domain_xml(name: str, vcpus: int, memory_mb: int, disk: Path, network: str) -> str:
@@ -138,6 +180,7 @@ def create_vm(
     disk_gb: int = 10,
     network: str = "default",
     ssh_key: str | None = None,
+    password_hash: str | None = None,
     start: bool = False,
 ) -> dict:
     from .hypervisor import LibvirtHypervisor
@@ -155,6 +198,10 @@ def create_vm(
     if not nets[network]["active"]:
         raise OperationRefusedError(f"le réseau « {network} » est arrêté sur {node.name} : démarrez-le d'abord")
     keys = authorized_keys(agent_dir, ssh_key)
+    if password_hash:
+        check_hash(password_hash)
+        if not meta.get("user"):
+            raise OperationRefusedError(f"le modèle « {template} » ne précise pas son compte : mot de passe impossible")
 
     hv = LibvirtHypervisor() if node.hypervisor == "libvirt" else None
     if hv is not None and hv.exists(name):
@@ -164,7 +211,7 @@ def create_vm(
     try:
         disks.copy_standalone(image, disk, disk_gb << 30)
         if hv is not None:
-            inject_cloud_init(disk, seed_files(name, keys))
+            inject_cloud_init(disk, seed_files(name, keys, meta.get("user"), password_hash))
             hv.define_xml(domain_xml(name, vcpus, memory_mb, disk, network))
             defined = True
         vmv, first = VersionedVM.init(node.repos_dir / name, name, author, hypervisor=node.hypervisor, disk=disk)
@@ -191,6 +238,7 @@ def create_vm(
         disk_gb=disk_gb,
         network=network,
         ssh_keys=len(keys),
+        password=bool(password_hash) or None,
     )
     if start:
         vmv.start(author)
@@ -200,7 +248,23 @@ def create_vm(
         "template": template,
         "user": meta.get("user"),
         "ssh_keys": len(keys),
+        "password": bool(password_hash),
     }
+
+
+def set_vm_password(node, name: str, password_hash: str, author: str, user: str | None = None) -> dict:
+    """Mot de passe d'un compte de la VM (console) : VM arrêtée, écrit dans son disque actif."""
+    check_hash(password_hash)
+    if user is not None:
+        check_account(user)
+    vmv = node.vm(name)
+    if not hasattr(vmv.hv, "vnc_port"):
+        raise OperationRefusedError("mot de passe modifiable uniquement sur les VM KVM (hyperviseur réel)")
+    with vmv._audited("mot-de-passe", author) as extra:
+        vmv._ensure_stopped("changement de mot de passe")
+        vmv._normalize()
+        extra["account"] = account = write_password(vmv.active_disk(), user, password_hash)
+    return {**node.summary(name), "account": account}
 
 
 def delete_vm(node, name: str, author: str, force: bool = False) -> dict:

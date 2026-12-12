@@ -377,6 +377,11 @@ class LocalNode:
 
         return delete_vm(self, name, author, force=force)
 
+    def set_password(self, name: str, password_hash: str, author: str, user: str | None = None) -> dict:
+        from .provision import set_vm_password
+
+        return set_vm_password(self, name, password_hash, author, user=user)
+
 
 class SingleRepoNode(LocalNode):
     """Un seul dépôt, où qu'il soit sur le disque : utilisé par la commande vmgit (push / pull)."""
