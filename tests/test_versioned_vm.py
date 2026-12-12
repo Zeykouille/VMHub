@@ -152,6 +152,27 @@ def test_checkout_meme_branche_refuse(vmv):
         vmv.checkout("main", "alice")
 
 
+def test_checkout_force_meme_branche_abandonne_les_changements(vmv):
+    head = vmv.repo.head_commit()
+    write(vmv.active_disk())
+    assert vmv.status().dirty
+    vmv.checkout("main", "bob", force=True)
+    assert vmv.repo.current_branch() == "main" and vmv.repo.head_commit() == head
+    assert not vmv.status().dirty
+    assert vmv.hv.get_disk("debian-lab") == vmv.active_disk().resolve()
+    entry = audit(vmv)[-1]
+    assert entry["action"] == "checkout" and entry["result"] == "ok" and entry["reset"] is True
+    assert vmv.fsck() == []
+
+
+def test_checkout_force_meme_branche_vm_allumee_refuse(vmv):
+    write(vmv.active_disk())
+    vmv.hv.set_running("debian-lab", True)
+    with pytest.raises(OperationRefusedError, match="arrêtez la VM"):
+        vmv.checkout("main", "alice", force=True)
+    assert vmv.status().dirty
+
+
 def test_checkout_vm_allumee_refuse(vmv):
     vmv.create_branch("test", "alice")
     vmv.hv.set_running("debian-lab", True)
