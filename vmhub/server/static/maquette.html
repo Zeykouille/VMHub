@@ -477,6 +477,12 @@ function viewVM(name, cur) {
     h += `<div class="grid"><div class="Box"><div class="Box-header"><h2 style="font-size:14px">À propos</h2></div><div class="Box-body kv"><div>État</div><div>${v.status === "on" ? "en marche depuis 2 h 14" : "arrêtée"}</div><div>Nœud</div><div>${v.node}</div><div>Adresse IP</div><div>${v.ip}</div><div>Branche</div><div>${head}</div><div>Dernier commit</div><div class="sha">${r ? r.branches[head] : "5d81aa40"}</div></div></div>
     <div class="Box"><div class="Box-header"><h2 style="font-size:14px">CPU</h2></div><div class="Box-body">${v.status === "on" ? spark(name) : '<span class="muted">VM arrêtée</span>'}</div></div>
     <div class="Box"><div class="Box-header"><h2 style="font-size:14px">Ressources</h2></div><div class="Box-body">${v.cpu} vCPU<br>Mémoire · ${v.ram} Go${progress(v.status === "on" ? 46 : 0)}Disque · ${v.disk} Go${progress(31)}</div></div></div>`;
+  } else if (cur === "Console" && v.real) {
+    h += v.status === "on"
+      ? `<div class="toolbar"><span id="console-status" class="muted">Connexion…</span><div class="spacer"></div><button class="btn sm" id="console-cad">Ctrl+Alt+Suppr</button><button class="btn sm" id="console-reco">Reconnecter</button></div>
+        <div id="console-slot" style="height:480px;background:#000;border-radius:6px;overflow:hidden;border:1px solid #30363d"></div>
+        <p class="muted" style="font-size:12px">Console noVNC relayée par le Server puis l'Agent, en TLS mutuel à travers WireGuard. Le VNC de la VM n'écoute que sur le nœud et n'est jamais exposé. Cliquez dans l'écran pour envoyer le clavier.</p>`
+      : `<div class="Box Box-body muted">La VM est arrêtée. Démarrez-la pour ouvrir la console.</div>`;
   } else if (cur === "Console") {
     h += v.status === "on"
       ? `<div class="console">Debian GNU/Linux 12 ${esc(v.name)} tty1\n\n${esc(v.name)} login: root\nPassword:\nLast login: Mon Nov 30 13:58:02 2026\n\nroot@${esc(v.name)}:~# systemctl is-active nginx\nactive\nroot@${esc(v.name)}:~# <span class="cursor"></span></div><p class="muted" style="font-size:12px">Console noVNC relayée par le Server puis l'Agent, à travers WireGuard. Le VNC de la VM n'est jamais exposé.</p>`
@@ -1104,6 +1110,48 @@ function viewTemplates() {
 }
 
 // ------------------------------------------------------------------ rendu
+const CONSOLE = { rfb: null, key: null, host: null, status: "Connexion…" };
+function consoleStatus(text) { CONSOLE.status = text; const el = $("#console-status"); if (el) el.textContent = text; }
+function disconnectConsole() {
+  if (CONSOLE.rfb) { try { CONSOLE.rfb.disconnect(); } catch (e) { /* déjà fermée */ } }
+  CONSOLE.rfb = null; CONSOLE.key = null; CONSOLE.host = null;
+}
+async function connectConsole(v) {
+  disconnectConsole();
+  const key = keyOf(v), host = document.createElement("div");
+  host.style.cssText = "width:100%;height:100%";
+  CONSOLE.key = key; CONSOLE.host = host; consoleStatus("Connexion…");
+  try {
+    const { default: RFB } = await import("/static/novnc/core/rfb.js");
+    if (CONSOLE.key !== key) return;  // l'utilisateur est parti entre-temps
+    const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${vmUrl(v.node, v.name)}/console`;
+    const rfb = new RFB(host, url, { wsProtocols: ["binary"] });
+    rfb.scaleViewport = true; rfb.background = "#000";
+    rfb.addEventListener("connect", () => { consoleStatus(`Connecté à ${v.name} (${v.node})`); log(v.node, v.name, "ouverture de la console", "OK", "—"); });
+    rfb.addEventListener("disconnect", (e) => {
+      consoleStatus(e.detail.clean ? "Console fermée." : "Connexion impossible ou perdue : VM arrêtée, rôle insuffisant (Développeur requis) ou nœud injoignable. Voir le journal.");
+      if (CONSOLE.rfb === rfb) CONSOLE.rfb = null;
+    });
+    CONSOLE.rfb = rfb;
+    placeConsole();
+  } catch (e) { consoleStatus("Console indisponible : " + e.message); }
+}
+function placeConsole() {
+  const slot = $("#console-slot");
+  if (slot && CONSOLE.host && CONSOLE.host.parentNode !== slot) slot.appendChild(CONSOLE.host);
+  const cad = $("#console-cad"), reco = $("#console-reco");
+  if (cad) cad.onclick = () => CONSOLE.rfb && CONSOLE.rfb.sendCtrlAltDel();
+  if (reco) reco.onclick = () => { const v = vm(state.sel.name); if (v) connectConsole(v); };
+  consoleStatus(CONSOLE.status);
+}
+function syncConsole(cur) {
+  /* ouvre la console en arrivant sur l'onglet, la ferme en le quittant */
+  const v = state.sel.type === "vm" ? vm(state.sel.name) : null;
+  const wanted = v && v.real && v.status === "on" && cur === "Console";
+  if (!wanted) { if (CONSOLE.key) disconnectConsole(); return; }
+  if (CONSOLE.key === keyOf(v) && CONSOLE.rfb) placeConsole();
+  else connectConsole(v);
+}
 function render() {
   const cur = renderTop();
   renderTree();
@@ -1119,6 +1167,7 @@ function render() {
   document.querySelectorAll("[data-commit]").forEach((el) => el.onclick = () => { state.selCommit = el.dataset.commit; render(); });
   if (REAL.on) hydrate();
   if (s.type === "admin") hydrateAdmin(cur);
+  syncConsole(cur);
 }
 
 $("#role").onchange = (e) => { state.role = e.target.value; toast("Rôle simulé : " + roleName[state.role]); };

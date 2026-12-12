@@ -19,6 +19,7 @@ from pathlib import Path
 import segno
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from ..audit import AuditLog
@@ -359,7 +360,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             out[name] = agents[name]
         return out
 
-    install_api(app, nodes, db, ca, audit, current, client_ip, tmp_dir=settings.data_dir / "tmp")
+    install_api(
+        app, nodes, db, ca, audit, current, client_ip, tmp_dir=settings.data_dir / "tmp", public_url=settings.public_url
+    )
+    # noVNC (console des VM) : bibliothèque servie depuis le Server, la CSP n'autorisant que la même origine
+    app.mount("/static/novnc", StaticFiles(directory=HERE / "static" / "novnc"), name="novnc")
     install_admin(app, db, audit, current, client_ip, settings.public_url, SETUP_TTL, nodes)
     return app
 
