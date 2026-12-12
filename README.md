@@ -16,6 +16,7 @@
 [Infrastructure](docs/INFRASTRUCTURE.md) ·
 [Journal IA](docs/journal-ia.md) ·
 [Maquette de l'interface](docs/maquette/README.md) ·
+[Script de la vidéo](docs/VIDEO.md) ·
 [Tableau de suivi](https://github.com/users/Zeykouille/projects/1)
 
 ---
@@ -217,23 +218,25 @@ flowchart TB
 ```mermaid
 flowchart LR
     subgraph CLIENTS["Clients"]
-        WEB["Interface web<br/>tableau de bord · console<br/>graphe · PR · CI"]
-        CLI["vmgit<br/>(CLI)"]
+        WEB["Interface web<br/>tableau de bord · versions<br/>stockage · réseaux · admin"]
+        CLI["vmgit<br/>(CLI, sur un nœud)"]
     end
 
     subgraph SRV["VMHub Server (développé)"]
-        API["API REST<br/>authentification · rôles"]
+        API["API REST<br/>connexion + TOTP · rôles"]
         INV["Inventaire<br/>nœuds · VM"]
+        ADM["Administration<br/>comptes · sessions · nœuds"]
+        AUD["Audit<br/>JSON Lines"]
+        PKI["CA interne<br/>enrôlement"]
+        MON["Supervision"]
+        NOVNC["Proxy console<br/>(noVNC)"]
         PR["Pull requests"]
         CIS["Orchestrateur CI<br/>bisect · chaos"]
-        MON["Supervision"]
-        AUD["Audit"]
-        NOVNC["Proxy console<br/>(noVNC)"]
     end
 
     subgraph AGT["VMHub Agent (développé) — sur chaque nœud"]
-        AAPI["API Agent"]
-        CORE["Bibliothèque vmhub<br/>moteur de versions · diff<br/>remotes · gestion VM"]
+        AAPI["API Agent<br/>mTLS"]
+        CORE["Bibliothèque vmhub<br/>moteur de versions · diff<br/>push / pull / fork<br/>VM · stockage · réseaux"]
     end
 
     subgraph REUSE["Réutilisé"]
@@ -244,16 +247,21 @@ flowchart LR
     end
 
     WEB --> API
-    CLI --> API
-    CLI -. "mode local<br/>sur un nœud" .-> CORE
+    CLI --> CORE
     WEB -.-> NOVNC
-    API --> INV & PR & CIS & MON & AUD
-    INV & PR & CIS & MON --> AAPI
-    NOVNC --> AAPI
+    API --> INV & ADM & AUD & PKI
+    API -.-> MON & PR & CIS
+    INV --> AAPI
+    NOVNC -.-> AAPI
     AAPI --> CORE
     CORE --> LV & QI & GFS
     LV --> KVM
+
+    classDef prevu fill:#f4f4f4,stroke:#999,stroke-dasharray:5 4,color:#777
+    class MON,NOVNC,PR,CIS prevu
 ```
+
+Les **blocs en pointillés** ne sont pas réalisés au rendu : console noVNC et supervision (V2, restées en maquette), pull requests et CI de VM (V3, bonus). Tout le reste fonctionne sur `node-01` et `node-02`.
 
 **Un seul cœur :** la bibliothèque Python `vmhub` contient toute la logique (versions, diff, remotes, gestion des VM). L'Agent l'expose au serveur, et `vmgit` peut l'appeler directement quand il tourne sur un nœud. La logique n'est codée qu'à un seul endroit.
 
@@ -619,6 +627,28 @@ Garde-fous : un admin ne peut ni se désactiver, ni se retirer le rôle admin, n
 - Server ↔ Agents : tunnel WireGuard **et** TLS mutuel. Un Agent n'accepte que les ordres signés par le serveur qui l'a enrôlé.
 - libvirt, VNC et les API des Agents ne sont **jamais** exposés directement.
 - Le détail est dans [docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md).
+
+### Absence de secrets dans le dépôt (vérifiée le 12 décembre 2026)
+
+Aucun secret n'est versionné : la configuration du Server (`deploy/server.env.example`) n'en contient pas, les comptes et les sessions sont dans la base SQLite du serveur, et les clés WireGuard, la CA interne et les clés des Agents sont générées sur chaque machine et n'en sortent jamais. Le `.gitignore` exclut `.env`, `*.key`, `*.pem`, `id_*`, `config/wireguard/*.conf` et les bases SQLite.
+
+La vérification porte sur **tout l'historique Git** (toutes les branches), pas seulement sur la dernière version :
+
+| Contrôle | Résultat |
+|---|---|
+| Fichiers sensibles ajoutés un jour (`.env`, `.key`, `.pem`, `.conf`, `id_rsa`, `.sqlite`…) | aucun |
+| Clés privées (`BEGIN … PRIVATE KEY`), clés WireGuard (`PrivateKey =`) | aucune |
+| Jetons GitHub, AWS, Anthropic, OpenAI, Slack, JWT | aucun |
+| Mots de passe ou jetons écrits en clair dans le code | aucun (les tests génèrent leurs secrets TOTP à l'exécution) |
+| Adresses IP publiques | uniquement `203.0.113.0/24`, une plage réservée à la documentation (RFC 5737), dans les journaux d'exemple anonymisés |
+| Secrets GitHub Actions | aucun (la CI n'en a pas besoin) |
+
+Commandes utilisées (reproductibles) :
+
+```bash
+git log --all --diff-filter=A --name-only --format= | sort -u | grep -Ei '\.(env|key|pem|conf|p12|sqlite|db)$|id_rsa|id_ed25519'
+git log --all -p | grep -nE 'BEGIN [A-Z ]*PRIVATE KEY|PrivateKey *= *[A-Za-z0-9+/]{40,}|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|sk-(ant-)?[A-Za-z0-9_-]{20,}|xox[baprs]-|eyJ[A-Za-z0-9_-]{20,}\.'
+```
 
 ### Journal d'audit
 
