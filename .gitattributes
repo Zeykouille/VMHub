@@ -1,0 +1,3 @@
+# VMHub tourne sous Linux : fins de ligne LF partout, même extrait sur Windows avec core.autocrlf=true
+# (un install.sh en CRLF échoue avec « set: pipefail: invalid option name »).
+* text=auto eol=lf
