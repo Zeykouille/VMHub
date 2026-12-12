@@ -33,7 +33,7 @@ class Hypervisor(Protocol):
     def stop(self, vm: str, force: bool = False) -> None: ...
     def snapshot_external(self, vm: str, new_disk: Path) -> None: ...
     def export_definition(self, vm: str) -> str | None: ...
-    def import_definition(self, vm: str, definition: str | None, disk: Path) -> None: ...
+    def import_definition(self, vm: str, definition: str | None, disk: Path, keep_mac: bool = False) -> None: ...
 
 
 class SimulatedHypervisor:
@@ -98,7 +98,7 @@ class SimulatedHypervisor:
     def export_definition(self, vm: str) -> str | None:
         return None
 
-    def import_definition(self, vm: str, definition: str | None, disk: Path) -> None:
+    def import_definition(self, vm: str, definition: str | None, disk: Path, keep_mac: bool = False) -> None:
         """Déclare une VM reçue (push / pull) ou copiée (fork), arrêtée, sur `disk`."""
         if self.exists(vm):
             raise OperationRefusedError(f"une VM « {vm} » existe déjà sur ce nœud")
@@ -184,10 +184,7 @@ class LibvirtHypervisor:
         return bool(self._domain(vm).isActive())
 
     def _first_disk(self, root: ET.Element) -> ET.Element:  # pragma: no cover
-        for disk in root.findall("./devices/disk"):
-            if disk.get("device", "disk") == "disk" and disk.find("source") is not None:
-                return disk
-        raise HypervisorError("aucun disque trouvé dans la définition de la VM")
+        return _first_disk(root)
 
     def get_disk(self, vm: str) -> Path:  # pragma: no cover
         root = ET.fromstring(self._domain(vm).XMLDesc(self._libvirt.VIR_DOMAIN_XML_INACTIVE))
@@ -279,31 +276,64 @@ class LibvirtHypervisor:
     def export_definition(self, vm: str) -> str | None:  # pragma: no cover - job CI « libvirt »
         return self._domain(vm).XMLDesc(self._libvirt.VIR_DOMAIN_XML_INACTIVE)
 
-    def import_definition(self, vm: str, definition: str | None, disk: Path) -> None:  # pragma: no cover
-        """Crée la VM à partir de la définition d'une autre (nom, disque, UUID et adresses MAC renouvelés)."""
+    def _used_macs(self) -> set[str]:  # pragma: no cover
+        macs: set[str] = set()
+        for dom in self._conn.listAllDomains():
+            for mac in ET.fromstring(dom.XMLDesc(self._libvirt.VIR_DOMAIN_XML_INACTIVE)).findall(
+                "./devices/interface/mac"
+            ):
+                macs.add((mac.get("address") or "").lower())
+        return macs
+
+    def import_definition(  # pragma: no cover
+        self, vm: str, definition: str | None, disk: Path, keep_mac: bool = False
+    ) -> None:
+        """Crée la VM à partir de la définition d'une autre (voir `prepare_definition`)."""
         if self.exists(vm):
             raise OperationRefusedError(f"une VM « {vm} » existe déjà sur ce nœud")
-        if definition is None:
-            definition = MINIMAL_DOMAIN
-        root = ET.fromstring(definition)
-        root.find("name").text = vm
-        for tag in ("uuid",):
-            node = root.find(tag)
-            if node is not None:
-                root.remove(node)
-        for iface in root.findall("./devices/interface"):
-            mac = iface.find("mac")
-            if mac is not None:
-                iface.remove(mac)  # libvirt en génère une nouvelle : pas de doublon sur le réseau
-        node = self._first_disk(root)
-        node.find("source").set("file", str(Path(disk).resolve()))
-        driver = node.find("driver")
-        if driver is not None:
-            driver.set("type", "qcow2")
-        backing = node.find("backingStore")
-        if backing is not None:
-            node.remove(backing)
-        self._conn.defineXML(ET.tostring(root, encoding="unicode"))
+        used = self._used_macs() if keep_mac else set()
+        self._conn.defineXML(prepare_definition(definition, vm, disk, keep_mac=keep_mac, used_macs=used))
+
+
+def prepare_definition(
+    definition: str | None, vm: str, disk: Path, keep_mac: bool = False, used_macs: set[str] | None = None
+) -> str:
+    """Adapte la définition libvirt d'une VM à sa nouvelle place : nom, disque, UUID renouvelé.
+
+    Adresses MAC : un push / pull est une migration (la VM quitte un nœud pour un autre, qui a son
+    propre réseau) : on garde la MAC, sinon l'invité, dont la configuration réseau (netplan écrit
+    par cloud-init) est liée à l'ancienne MAC, n'a plus de réseau (#63). Un fork crée une seconde VM
+    sur le même nœud : la MAC est renouvelée pour éviter un doublon. Une MAC déjà prise sur le nœud
+    (`used_macs`) est toujours renouvelée.
+    """
+    root = ET.fromstring(definition if definition is not None else MINIMAL_DOMAIN)
+    root.find("name").text = vm
+    node = root.find("uuid")
+    if node is not None:
+        root.remove(node)
+    used = {m.lower() for m in used_macs or ()}
+    for iface in root.findall("./devices/interface"):
+        mac = iface.find("mac")
+        if mac is None:
+            continue
+        if not keep_mac or (mac.get("address") or "").lower() in used:
+            iface.remove(mac)  # libvirt en génère une nouvelle
+    node = _first_disk(root)
+    node.find("source").set("file", str(Path(disk).resolve()))
+    driver = node.find("driver")
+    if driver is not None:
+        driver.set("type", "qcow2")
+    backing = node.find("backingStore")
+    if backing is not None:
+        node.remove(backing)
+    return ET.tostring(root, encoding="unicode")
+
+
+def _first_disk(root: ET.Element) -> ET.Element:
+    for disk in root.findall("./devices/disk"):
+        if disk.get("device", "disk") == "disk" and disk.find("source") is not None:
+            return disk
+    raise HypervisorError("aucun disque trouvé dans la définition de la VM")
 
 
 MINIMAL_DOMAIN = """<domain type='kvm'><name>vm</name><memory unit='MiB'>1024</memory><vcpu>1</vcpu>
