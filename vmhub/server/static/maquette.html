@@ -725,7 +725,8 @@ async function createVm(el, node) {
     <div class="field"><label>Disque (Go)</label><input class="input" id="m-d" type="number" min="4" max="200" value="10"></div>
     <div class="field"><label>Réseau</label><select id="m-net"></select></div>
     <div class="field"><label>Clé SSH publique (facultatif)</label><input class="input mono" id="m-k" placeholder="ssh-ed25519 AAAA… vous@poste"></div>
-    <div class="field"><label>Mot de passe du compte, pour la console (facultatif)</label><input class="input" id="m-p" type="password" minlength="8" autocomplete="new-password" placeholder="8 caractères minimum"></div>
+    <div class="field"><label>Mot de passe du compte, pour la console (facultatif)</label><input class="input" id="m-p" type="password" autocomplete="new-password"></div>
+    <div class="field"><label>Confirmation du mot de passe</label><input class="input" id="m-p2" type="password" autocomplete="new-password"></div>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="m-s" checked> Démarrer la VM après la création</label>
     <div class="muted" style="font-size:12px;margin-top:8px">La VM est versionnée dès sa création (<span class="mono">vmgit init</span> automatique) ; son réseau est configuré par cloud-init.</div>`,
     `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Créer la VM</button>`);
@@ -735,7 +736,7 @@ async function createVm(el, node) {
     const body = { name: $("#m-n").value.trim(), template: $("#m-t").value, vcpus, memory_mb, disk_gb: +$("#m-d").value, network: $("#m-net").value, ssh_key: $("#m-k").value.trim() || null, password: $("#m-p").value || null, start: $("#m-s").checked };
     const n = $("#m-node").value, t0 = performance.now();
     if (!body.template) { toast("Aucun modèle sur ce nœud.", true); return; }
-    if (body.password && body.password.length < 8) { toast("Mot de passe : 8 caractères minimum.", true); return; }
+    if ($("#m-p").value !== $("#m-p2").value) { toast("Les deux mots de passe ne correspondent pas.", true); return; }
     closeDialog(); toast(`Création de ${body.name} sur ${n}… (jusqu'à une minute)`);
     try {
       const r = await api("POST", `/api/nodes/${encodeURIComponent(n)}/vms`, body);
@@ -850,14 +851,14 @@ async function realAct(a, v, el) {
   } else if (a === "password") {
     if (v.status === "on") { toast("Arrêtez d'abord la VM : le mot de passe est écrit dans son disque.", true); return; }
     dialog(`Mot de passe de ${esc(name)}`, `<div class="field"><label>Compte</label><input class="input mono" id="m-u" placeholder="automatique (ubuntu, debian…)" autocomplete="off"></div>
-      <div class="field"><label>Nouveau mot de passe</label><input class="input" id="m-p" type="password" minlength="8" autocomplete="new-password"></div>
+      <div class="field"><label>Nouveau mot de passe</label><input class="input" id="m-p" type="password" autocomplete="new-password"></div>
       <div class="field"><label>Confirmation</label><input class="input" id="m-p2" type="password" autocomplete="new-password"></div>
-      <p class="muted" style="margin:0;font-size:12px">8 caractères minimum. Haché par le Server (SHA-512), seul le haché est écrit dans <span class="mono">/etc/shadow</span> de la VM : la VM aura des changements non commités.</p>`,
+      <p class="muted" style="margin:0;font-size:12px">Haché par le Server (SHA-512), seul le haché est écrit dans <span class="mono">/etc/shadow</span> de la VM : la VM aura des changements non commités.</p>`,
       `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Définir</button>`);
     $("#m-ok").onclick = async () => {
       const password = $("#m-p").value, user = $("#m-u").value.trim() || null;
       if (password !== $("#m-p2").value) { toast("Les deux mots de passe ne correspondent pas.", true); return; }
-      if (password.length < 8) { toast("8 caractères minimum.", true); return; }
+      if (!password) { toast("Le mot de passe ne peut pas être vide.", true); return; }
       closeDialog(); toast(`Écriture du mot de passe dans ${name}…`);
       try { const r = await api("POST", `${url}/password`, { password, user }); await done(`mot de passe de ${r.account}`, `Mot de passe défini pour le compte « ${r.account} ». Démarrez la VM et connectez-vous par la console.`); }
       catch (e) { fail("mot de passe", e); }
