@@ -298,7 +298,21 @@ class VersionedVM:
             self._normalize()
             current_branch = self.repo.current_branch()
             if rev == current_branch:
-                raise OperationRefusedError(f"la VM est déjà sur la branche « {rev} »")
+                if not force:
+                    raise OperationRefusedError(
+                        f"la VM est déjà sur la branche « {rev} » "
+                        "(--force pour abandonner ses changements non commités)"
+                    )
+                # comme « git checkout -f » : on repart du dernier commit de la branche (#64)
+                commit_id = self.repo.branches()[rev]
+                active = self.active_disk()
+                active.unlink(missing_ok=True)
+                disks.create_overlay(active, self.object_path(commit_id))
+                self.hv.set_disk(self.repo.vm_name, active)
+                extra["commit"] = commit_id[:8]
+                extra["reset"] = True
+                extra["duration_ms"] = round((time.monotonic() - start) * 1000)
+                return time.monotonic() - start
             old_active = self.active_disk()
             dirty = old_active.exists() and disks.has_changes(old_active)
             if dirty and not force:
