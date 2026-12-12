@@ -149,7 +149,7 @@ Les fonctionnalités sont organisées en **trois niveaux**. Un niveau n'est comm
 | Tableau de bord des nœuds et des VM, supervision en direct | V2 | ✅ |
 | Page de chaque VM : actions, onglet « Versions » (graphe, diff, chaîne qcow2, journal) | V2 | ✅ |
 | Page de chaque VM : console (noVNC) | V2 | ✅ |
-| Graphe des branches et commits, mis à jour après chaque action | V2 | ✅ |
+| Graphe des branches et commits, mis à jour **en direct** (SSE) quand n'importe quel utilisateur agit | V2 | ✅ |
 | Stockage, réseaux, modèles de VM, administration (comptes, sessions, journal, nœuds) | V2 | ✅ |
 | Vignette (capture d'écran) sur chaque commit, comparaison avant / après | V2 | ❌ |
 | Chronomètre de chaque `checkout` | V2 | ✅ |
@@ -560,6 +560,8 @@ Sur un nœud KVM, la même chose fonctionne avec une vraie VM libvirt (`--hyperv
 
 Après connexion (mot de passe + MFA), l'onglet **Versions** d'une VM affiche le **vrai dépôt `.vmgit/`** : historique de toutes les branches avec le graphe, tags, chaîne de disques qcow2 réelle de chaque commit (avec la taille de chaque couche), et le journal d'audit de la VM. Les boutons **Commit**, **Checkout**, **Nouvelle branche** et **Poser un tag** appellent l'API ; avec l'hyperviseur simulé, **Simuler une écriture** écrit 1 Mo dans le disque, comme le ferait la VM.
 
+**En direct** : la page s'abonne à `GET /api/events` (Server-Sent Events). Chaque changement réussi fait à travers le Server (commit, checkout, branche, tag, push, clone, fork, démarrage, création ou suppression de VM) est diffusé aux autres navigateurs ouverts : le graphe se met à jour seul et un message indique qui a fait quoi. Un changement fait directement sur un nœud avec `vmgit` n'est pas diffusé : il apparaît au prochain rechargement.
+
 Routes d'une VM, sous `/api/nodes/{nœud}/vms/{vm}` (abrégé `…`) :
 
 | Route | Rôle minimum | Effet |
@@ -614,6 +616,7 @@ Les erreurs sont claires et rien n'est laissé à moitié : nom déjà pris, mod
 
 | Route | Rôle minimum | Effet |
 |---|---|---|
+| `GET /api/events` | Lecteur | Flux SSE des changements faits sur les VM à travers le Server (graphe en direct) |
 | `GET /api/stats` | Lecteur | Mesures en direct de tous les nœuds et de leurs VM, état (en ligne / injoignable) et historique court |
 
 **Console (en place)** : onglet **Console** d'une VM en marche. Le navigateur affiche l'écran avec noVNC ; le flux suit le chemin navigateur → Server (WebSocket, session complète, rôle Développeur, origine vérifiée) → Agent (WebSocket en TLS mutuel, à travers WireGuard) → VNC de la VM sur `127.0.0.1` du nœud. Chaque ouverture est journalisée (`console`, ou `refusé` avec la raison). Boutons « Ctrl+Alt+Suppr » et « Reconnecter ».
