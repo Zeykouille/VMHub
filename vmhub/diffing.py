@@ -114,7 +114,7 @@ class _Snapshot:
         g.mount_ro(filesystems[0], "/")
 
     def files(self) -> dict[str, tuple[int, int, bool]]:
-        """chemin -> (taille, mtime, fichier ordinaire ?) pour toute l'arborescence hors exclusions."""
+        """chemin -> (taille, mtime en nanosecondes, fichier ordinaire ?) pour toute l'arborescence hors exclusions."""
         g = self.g
         out: dict[str, tuple[int, int, bool]] = {}
         paths = ["/" + p for p in g.find("/")]
@@ -132,7 +132,10 @@ class _Snapshot:
                     if stat.S_ISDIR(mode):
                         continue
                     path = (parent.rstrip("/") + "/" + name) if parent != "/" else "/" + name
-                    out[path] = (st["st_size"], st["st_mtime_sec"], stat.S_ISREG(mode))
+                    # date à la nanoseconde : une réécriture de même taille dans la même seconde
+                    # doit être vue (ext4 garde les nanosecondes)
+                    mtime_ns = st["st_mtime_sec"] * 1_000_000_000 + st["st_mtime_nsec"]
+                    out[path] = (st["st_size"], mtime_ns, stat.S_ISREG(mode))
         return out
 
     def checksum(self, path: str) -> str:
