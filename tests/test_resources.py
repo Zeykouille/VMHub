@@ -14,6 +14,12 @@ from vmhub.resources import SimulatedResources, parse_subnet
 from vmhub.server.agent_client import AgentNode
 
 
+@pytest.fixture(autouse=True)
+def simulation(monkeypatch):
+    """Jamais de vrai libvirt ici : le nœud local du Server suit VMHUB_HYPERVISOR (libvirt par défaut)."""
+    monkeypatch.setenv("VMHUB_HYPERVISOR", "simulation")
+
+
 @pytest.fixture
 def res(tmp_path, monkeypatch):
     monkeypatch.setenv("VMHUB_POOLS_DIR", "/srv/pools")
@@ -117,7 +123,8 @@ def test_api_creation_reservee_aux_admins(settings):  # noqa: F811
 
 def test_api_admin_journalise(settings):  # noqa: F811
     c = client_as(settings, "admin")
-    r = c.post("/api/nodes/srv-test/networks", json={"name": "tp", "mode": "isole", "cidr": "10.50.0.0/24"}, headers=ORIGIN)
+    body = {"name": "tp", "mode": "isole", "cidr": "10.50.0.0/24"}
+    r = c.post("/api/nodes/srv-test/networks", json=body, headers=ORIGIN)
     assert r.status_code == 200 and r.json()["node"] == "srv-test" and r.json()["mode"] == "isolé"
     assert c.post("/api/nodes/srv-test/networks/tp/stop", headers=ORIGIN).json()["active"] is False
     assert c.post("/api/nodes/srv-test/pools", json={"name": "images"}, headers=ORIGIN).status_code == 200

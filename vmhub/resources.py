@@ -54,7 +54,9 @@ def _overlap(cidr: str, networks: list[dict]) -> None:
     new = ipaddress.IPv4Network(cidr)
     for n in networks:
         if n.get("cidr") and ipaddress.IPv4Network(n["cidr"], strict=False).overlaps(new):
-            raise OperationRefusedError(f"le sous-réseau {cidr} chevauche celui du réseau « {n['name']} » ({n['cidr']})")
+            raise OperationRefusedError(
+                f"le sous-réseau {cidr} chevauche celui du réseau « {n['name']} » ({n['cidr']})"
+            )
 
 
 # ---------------------------------------------------------------------------------------------- simulé
