@@ -568,7 +568,24 @@ Chaque refus de droits est journalisé dans l'audit du Server ; chaque opératio
 | `POST /api/nodes/{nœud}/networks` | Admin | Crée un réseau NAT ou isolé (sous-réseau privé /16 à /28, DHCP), démarré automatiquement |
 | `POST /api/nodes/{nœud}/networks/{nom}/start` · `…/stop` | Admin | Démarre · arrête un réseau ; l'arrêt est refusé si une VM en marche l'utilise |
 
-Chaque création, démarrage ou arrêt est journalisé dans l'audit du Server, réussi ou en erreur. Les erreurs de libvirt sont traduites en messages clairs (nom invalide, sous-réseau public ou qui chevauche un réseau existant, réseau utilisé…). Un nœud injoignable est signalé sans bloquer les autres. La console, les modèles de VM et la supervision restent simulés dans l'interface.
+Chaque création, démarrage ou arrêt est journalisé dans l'audit du Server, réussi ou en erreur. Les erreurs de libvirt sont traduites en messages clairs (nom invalide, sous-réseau public ou qui chevauche un réseau existant, réseau utilisé…). Un nœud injoignable est signalé sans bloquer les autres.
+
+**Créer une VM depuis un modèle (en place)** : chaque nœud a son catalogue de modèles, des images cloud officielles téléchargées une fois et **vérifiées avec l'empreinte publiée par l'éditeur** (`sudo -u vmhub vmhub-agent template-fetch ubuntu-24.04`, ou `debian-12`). Depuis l'interface (bouton **Nouvelle VM** ou **Modèles de VM**), on choisit le nœud, le modèle, les vCPU, la mémoire, la taille du disque, le réseau et, si on veut, une clé SSH. En une dizaine de secondes sur `node-01` :
+
+1. le modèle est copié en disque autonome et agrandi ;
+2. la configuration cloud-init (nom, clés SSH, réseau en DHCP reconnu par le **nom** de l'interface et non par son adresse MAC) est écrite **dans le disque** avec libguestfs : aucun disque de configuration à garder branché, et la VM garde son réseau après un `push` ou un `fork` ;
+3. la VM est définie dans libvirt (virtio, VNC local uniquement) ;
+4. **`vmgit init` automatique** : le disque devient le commit initial, la VM est versionnée dès sa création.
+
+Les clés SSH installées dans chaque VM sont celles du fichier `/var/lib/vmhub-agent/authorized_keys` du nœud, plus celle donnée à la création.
+
+| Route | Rôle minimum | Effet |
+|---|---|---|
+| `GET /api/templates` | Lecteur | Modèles de tous les nœuds (nom, taille, empreinte vérifiée) |
+| `POST /api/nodes/{nœud}/vms` | Admin | Crée une VM depuis un modèle, versionnée, éventuellement démarrée |
+| `DELETE /api/nodes/{nœud}/vms/{vm}` | Admin | Supprime la VM et tout son historique (disques de chaque commit) ; refusé si elle tourne, sauf avec `force` |
+
+Les erreurs sont claires et rien n'est laissé à moitié : nom déjà pris, modèle absent du nœud, réseau inconnu ou arrêté, ressources hors limites, clé SSH invalide. En cas d'échec, la définition libvirt et le disque temporaire sont retirés. Chaque création et suppression est journalisée dans l'audit du Server, et la création aussi dans l'audit de la VM. La console noVNC et la supervision restent simulées dans l'interface.
 
 ---
 
@@ -653,8 +670,9 @@ Des **extraits réels** du journal du Server et du journal d'une VM sont dans [d
 - Première version limitée à **un disque par VM**, au format qcow2.
 - Le diff ne prend en charge que les systèmes de fichiers lisibles par libguestfs.
 - **`node-01` et `node-02` sont deux VM Hyper-V du même PC**, avec KVM imbriqué : les performances sont inférieures à du KVM natif, et les deux nœuds tombent si le PC est éteint. C'est suffisant pour démontrer le multi-hyperviseur, pas pour de la haute disponibilité.
-- **Stockage et réseaux en version simple** : pas de suppression de pool ou de réseau depuis l'interface, pools de type dossier uniquement, et pas encore de choix du réseau à la création d'une VM.
-- **Console noVNC, modèles de VM et supervision** ne sont pas branchés : ces écrans de l'interface restent des maquettes.
+- **Stockage et réseaux en version simple** : pas de suppression de pool ou de réseau depuis l'interface, pools de type dossier uniquement.
+- **Création de VM** : copie complète du modèle (pas de clone lié : `vmgit init` exige un disque autonome ; les copies instantanées se font ensuite avec `fork`), un seul disque par VM, modèles Ubuntu 24.04 et Debian 12 uniquement (pas d'Alpine).
+- **Console noVNC et supervision** ne sont pas branchées : ces écrans de l'interface restent des maquettes.
 - Si le PC est éteint, l'interface reste en ligne mais n'a plus de nœud à piloter.
 
 ---
