@@ -328,7 +328,8 @@ def install_api(
         if ROLE_LEVEL[s["role"]] < ROLE_LEVEL["dev"]:
             reason = f"rôle {s['role']} insuffisant (minimum : dev)"
             audit.write("console", "refusé", user=s["username"], ip=ip, node=node, vm=vm, reason=reason)
-            await ws.close(code=CLOSE_FORBIDDEN, reason=close_reason(f"Le rôle {ROLE_NAME[s['role']]} ne permet pas la console."))
+            message = f"Le rôle {ROLE_NAME[s['role']]} ne permet pas la console."
+            await ws.close(code=CLOSE_FORBIDDEN, reason=close_reason(message))
             return
         target = nodes().get(node)
         if target is None:

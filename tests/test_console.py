@@ -15,7 +15,7 @@ from vmhub.agent.app import create_agent_app
 from vmhub.console import CLOSE_FORBIDDEN, CLOSE_REFUSED, CLOSE_UNAUTHENTICATED, close_reason
 from vmhub.nodes import LocalNode
 
-URL = "/api/nodes/node-01/vms/web-01/console"
+URL = "wss://testserver/api/nodes/node-01/vms/web-01/console"  # wss : le cookie de session est « Secure »
 
 
 class Echo(socketserver.BaseRequestHandler):
@@ -59,7 +59,7 @@ def test_relais_de_bout_en_bout(env, fake_vnc):  # noqa: F811
 
 def test_refus(env, fake_vnc):  # noqa: F811
     settings, anonymous, admin, base, port = env
-    lecteur = TestClient(anonymous.app, base_url="https://testserver")
+    lecteur = TestClient(anonymous.app, base_url="https://testserver", follow_redirects=False)
     activate(lecteur, settings, username="lea", role="lecteur")
     with AgentThread(base, port):
         assert closed_with(anonymous, URL) == CLOSE_UNAUTHENTICATED
