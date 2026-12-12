@@ -91,7 +91,7 @@ Dans cet ordre :
 |---|---|---|
 | **M0** | Serveur Oracle sécurisé, Caddy, WireGuard, squelette, CI ; `node-01` et `node-02` en VM Hyper-V (le 12 déc., le PC étant resté sous Windows) | Accès des membres par WireGuard (pairs `10.10.0.21` à `.24`) |
 | **V1** | `init`, `commit` (à froid et à chaud), `branch`, `checkout`, `log --graph`, `tag`, `diff`, `fsck`, rôles, audit, verrou par VM, CLI | — |
-| **V2** | Server + Agents (enrôlement, mTLS), API, authentification MFA, administration, tableau de bord et supervision, cycle de vie des VM, modèles, stockage, réseaux, graphe et chrono dans l'interface, console noVNC, `remote`, `push`, `pull`, `fork` | `clone`, vignettes de commit |
+| **V2** | Server + Agents (enrôlement, mTLS), API, authentification MFA, administration, tableau de bord et supervision, cycle de vie des VM, modèles, stockage, réseaux, graphe et chrono dans l'interface, console noVNC, `remote`, `push`, `pull`, `clone`, `fork` | vignettes de commit |
 | **V3** | — | Tout (pas commencé) |
 
 ## V3 — Bonus *(seulement si V2 est terminée avant le jeudi 10)*

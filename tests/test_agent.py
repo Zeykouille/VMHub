@@ -164,6 +164,15 @@ def test_push_et_fork_entre_deux_agents(env, tmp_path):
         r = admin.post(f"{url}/push", json={"destination": "node-02", "branch": "main"}, headers=ORIGIN)
         assert r.json()["layers_sent"] == 0
 
+        # clone : refusé là où la VM existe déjà, accepté vers un nœud vide
+        bad = admin.post(f"{url}/clone", json={"destination": "node-02"}, headers=ORIGIN)
+        assert bad.status_code == 409 and "existe déjà" in bad.json()["error"]["message"]
+        admin.post(f"{url}/fork", json={"name": "web-02"}, headers=ORIGIN)
+        r = admin.post("/api/nodes/node-01/vms/web-02/clone", json={"destination": "node-02"}, headers=ORIGIN)
+        assert r.status_code == 200, r.text
+        assert r.json()["branches"] == ["main"] and r.json()["destination"]["name"] == "web-02"
+        assert admin.get("/api/nodes/node-02/vms/web-02").json()["commits"][0]["message"] == "avant l'envoi"
+
         # fork instantané sur node-01
         r = admin.post(f"{url}/fork", json={"name": "web-01-copie"}, headers=ORIGIN)
         assert r.status_code == 200 and r.json()["name"] == "web-01-copie"
