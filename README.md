@@ -585,7 +585,14 @@ Les clés SSH installées dans chaque VM sont celles du fichier `/var/lib/vmhub-
 | `POST /api/nodes/{nœud}/vms` | Admin | Crée une VM depuis un modèle, versionnée, éventuellement démarrée |
 | `DELETE /api/nodes/{nœud}/vms/{vm}` | Admin | Supprime la VM et tout son historique (disques de chaque commit) ; refusé si elle tourne, sauf avec `force` |
 
-Les erreurs sont claires et rien n'est laissé à moitié : nom déjà pris, modèle absent du nœud, réseau inconnu ou arrêté, ressources hors limites, clé SSH invalide. En cas d'échec, la définition libvirt et le disque temporaire sont retirés. Chaque création et suppression est journalisée dans l'audit du Server, et la création aussi dans l'audit de la VM. La console noVNC et la supervision restent simulées dans l'interface.
+Les erreurs sont claires et rien n'est laissé à moitié : nom déjà pris, modèle absent du nœud, réseau inconnu ou arrêté, ressources hors limites, clé SSH invalide. En cas d'échec, la définition libvirt et le disque temporaire sont retirés. Chaque création et suppression est journalisée dans l'audit du Server, et la création aussi dans l'audit de la VM. 
+**Supervision (en place)** : chaque Agent remonte les mesures de son nœud (CPU, mémoire, disque, débit réseau, charge, durée de fonctionnement, lus dans `/proc`) et de ses VM (état, vCPU, mémoire, CPU, adresse IP, trafic réseau, lus dans libvirt). Le tableau de bord et la page de chaque nœud se mettent à jour **toutes les 10 secondes**, avec un graphique du CPU et de la mémoire. Le Server garde un **historique court en mémoire** (60 relevés, soit 10 minutes) et écrit une **alerte dans son journal d'audit** quand un nœud devient injoignable puis revient (`alerte.noeud`), ou quand le disque d'un nœud dépasse 90 % puis repasse sous 85 % (`alerte.disque`), une seule fois par changement d'état.
+
+| Route | Rôle minimum | Effet |
+|---|---|---|
+| `GET /api/stats` | Lecteur | Mesures en direct de tous les nœuds et de leurs VM, état (en ligne / injoignable) et historique court |
+
+La console noVNC reste simulée dans l'interface.
 
 ---
 
@@ -672,7 +679,8 @@ Des **extraits réels** du journal du Server et du journal d'une VM sont dans [d
 - **`node-01` et `node-02` sont deux VM Hyper-V du même PC**, avec KVM imbriqué : les performances sont inférieures à du KVM natif, et les deux nœuds tombent si le PC est éteint. C'est suffisant pour démontrer le multi-hyperviseur, pas pour de la haute disponibilité.
 - **Stockage et réseaux en version simple** : pas de suppression de pool ou de réseau depuis l'interface, pools de type dossier uniquement.
 - **Création de VM** : copie complète du modèle (pas de clone lié : `vmgit init` exige un disque autonome ; les copies instantanées se font ensuite avec `fork`), un seul disque par VM, modèles Ubuntu 24.04 et Debian 12 uniquement (pas d'Alpine).
-- **Console noVNC et supervision** ne sont pas branchées : ces écrans de l'interface restent des maquettes.
+- **Console noVNC** n'est pas branchée : cet écran de l'interface reste une maquette.
+- **Supervision** : l'historique est relevé quand un écran de l'interface est ouvert, et gardé en mémoire (perdu au redémarrage du Server) ; pas d'alerte par e-mail, seulement dans le journal d'audit et à l'écran.
 - Si le PC est éteint, l'interface reste en ligne mais n'a plus de nœud à piloter.
 
 ---
