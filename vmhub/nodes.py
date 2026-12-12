@@ -274,7 +274,8 @@ class LocalNode:
             if not exists:
                 if repo.current_branch() != branch:
                     repo.set_head(branch)
-                vmv.hv.import_definition(name, definition, worktree)
+                # migration : la VM garde sa MAC, donc son réseau (#63)
+                vmv.hv.import_definition(name, definition, worktree, keep_mac=True)
             elif is_current:
                 vmv.hv.set_disk(name, worktree)
         return self.summary(name)

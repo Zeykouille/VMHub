@@ -135,3 +135,64 @@ def test_fork_instantane(nodes):
         a.fork("web", "web-etudiant-1", "main", "alice")
     with pytest.raises(InvalidRefNameError):
         a.fork("web", "../evil", "main", "alice")
+
+
+# --------------------------------------------------------------------------- définition importée (#63)
+
+DOMAIN_WITH_MAC = """<domain type='kvm'><name>demo-web</name><uuid>0b9d1c1e-1111-2222-3333-444455556666</uuid>
+<memory unit='MiB'>1024</memory><vcpu>1</vcpu><os><type arch='x86_64'>hvm</type></os><devices>
+<disk type='file' device='disk'><driver name='qemu' type='qcow2'/><source file='/autre/noeud/main.qcow2'/>
+<backingStore type='file'><source file='/autre/noeud/objet.qcow2'/></backingStore>
+<target dev='vda' bus='virtio'/></disk>
+<interface type='network'><mac address='52:54:00:60:6c:4f'/><source network='default'/></interface>
+</devices></domain>"""
+
+
+def _macs(xml: str) -> list[str]:
+    import xml.etree.ElementTree as ET
+
+    return [m.get("address") for m in ET.fromstring(xml).findall("./devices/interface/mac")]
+
+
+def test_definition_migration_garde_la_mac(tmp_path):
+    from vmhub.hypervisor import prepare_definition
+
+    xml = prepare_definition(DOMAIN_WITH_MAC, "demo-web", tmp_path / "main.qcow2", keep_mac=True)
+    assert _macs(xml) == ["52:54:00:60:6c:4f"]
+    assert "<uuid>" not in xml and "backingStore" not in xml
+    assert str((tmp_path / "main.qcow2").resolve()) in xml
+
+
+def test_definition_fork_renouvelle_la_mac(tmp_path):
+    from vmhub.hypervisor import prepare_definition
+
+    xml = prepare_definition(DOMAIN_WITH_MAC, "demo-web-2", tmp_path / "main.qcow2")
+    assert _macs(xml) == []  # libvirt en génère une nouvelle
+    assert "<name>demo-web-2</name>" in xml
+
+
+def test_definition_migration_mac_deja_prise_renouvelee(tmp_path):
+    from vmhub.hypervisor import prepare_definition
+
+    xml = prepare_definition(
+        DOMAIN_WITH_MAC, "demo-web", tmp_path / "main.qcow2", keep_mac=True, used_macs={"52:54:00:60:6C:4F"}
+    )
+    assert _macs(xml) == []
+
+
+def test_reception_garde_la_mac_fork_non(nodes, tmp_path, monkeypatch):
+    """push / pull demande de garder la MAC, fork non."""
+    from vmhub.hypervisor import SimulatedHypervisor
+
+    calls = []
+    original = SimulatedHypervisor.import_definition
+
+    def spy(self, vm, definition, disk, keep_mac=False):
+        calls.append((vm, keep_mac))
+        return original(self, vm, definition, disk, keep_mac=keep_mac)
+
+    monkeypatch.setattr(SimulatedHypervisor, "import_definition", spy)
+    a, b, _ = nodes
+    transfer(a, b, "web", "main", "alice", tmp_dir=tmp_path)
+    a.fork("web", "web-copie", "main", "alice")
+    assert calls == [("web", True), ("web-copie", False)]
