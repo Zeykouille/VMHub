@@ -631,7 +631,9 @@ async function loadReal() {
     await loadResources(realNodes);
     for (const v of d.vms) await refreshReal(v.name, v.node);
     startStats();
-    if (d.vms.length) { state.sel = { type: "vm", name: `${d.vms[0].node}/${d.vms[0].name}` }; state.tab.vm = "Versions"; } render();
+    if (d.vms.length) { state.sel = { type: "vm", name: `${d.vms[0].node}/${d.vms[0].name}` }; state.tab.vm = "Versions"; }
+    else if (state.sel.type === "vm" && !vm(state.sel.name)) state.sel = { type: "datacenter" };  // aucune VM réelle : la VM de démo sélectionnée n'existe plus
+    render();
     toast(`${d.vms.length} VM versionnée(s) chargée(s) depuis le serveur.`);
   } catch (e) { toast("Données réelles indisponibles : " + e.message, true); }
 }
