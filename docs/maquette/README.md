@@ -1,6 +1,6 @@
 # Interface web
 
-L'interface de VMHub Server est née comme une **maquette cliquable**, réalisée avant le développement pour valider la disposition et le style. Elle est devenue la vraie interface : **une fois connecté au Server, elle affiche et pilote les vrais nœuds** (versions, push, fork, stockage, réseaux, modèles, création et suppression de VM, supervision, administration). Seuls la console noVNC et les écrans des fonctionnalités non réalisées (vignettes, pull requests, CI) gardent des données simulées.
+L'interface de VMHub Server est née comme une **maquette cliquable**, réalisée avant le développement pour valider la disposition et le style. Elle est devenue la vraie interface : **une fois connecté au Server, elle affiche et pilote les vrais nœuds** (versions, push, fork, stockage, réseaux, modèles, création et suppression de VM, supervision, administration). Seuls les écrans des fonctionnalités non réalisées (vignettes, pull requests, CI) gardent des données simulées. La console d'une VM en marche est un vrai écran, affiché avec noVNC.
 
 Ouverte **seule**, sans Server (fichier local), elle fonctionne entièrement en mode maquette : données simulées dans le navigateur, remises à zéro au rechargement.
 

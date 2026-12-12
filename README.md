@@ -8,7 +8,7 @@
 >
 > VMHub est une petite plateforme de virtualisation multi-hyperviseurs, dans l'esprit de Proxmox, avec une fonctionnalité que Proxmox n'a pas : **la gestion de versions des machines virtuelles façon Git**. `commit`, `branch`, `checkout`, `diff`, `push`/`pull` entre hyperviseurs, `fork`, pull requests, CI et retour dans le temps.
 
-> **Statut au rendu (13 décembre 2026) :** V1 (versioning) et V2 (plateforme) fonctionnent sur deux vrais hyperviseurs, `node-01` et `node-02`, pilotés depuis le serveur public. Ne sont **pas réalisés** : la console noVNC, `clone`, les vignettes de commit, et tout le niveau V3 (pull requests, CI de VM, `bisect`, `--with-ram`, rewind…). Les tableaux de la section 2 indiquent l'état de chaque fonctionnalité (✅ fait, ❌ non fait), et la section 10 liste les limites.
+> **Statut au rendu (13 décembre 2026) :** V1 (versioning) et V2 (plateforme) fonctionnent sur deux vrais hyperviseurs, `node-01` et `node-02`, pilotés depuis le serveur public. Ne sont **pas réalisés** : `clone`, les vignettes de commit, et tout le niveau V3 (pull requests, CI de VM, `bisect`, `--with-ram`, rewind…). Les tableaux de la section 2 indiquent l'état de chaque fonctionnalité (✅ fait, ❌ non fait), et la section 10 liste les limites.
 
 **Documents du projet :**
 [Méthode de travail](CONTRIBUTING.md) ·
@@ -103,7 +103,7 @@ Les fonctionnalités sont organisées en **trois niveaux**. Un niveau n'est comm
 | Tableau de bord | Liste des nœuds et de leurs VM, état, CPU, RAM, disque, mis à jour en direct | V2 | ✅ |
 | Cycle de vie des VM | Créer, démarrer, arrêter (propre ou forcé), redémarrer, supprimer | V2 | ✅ |
 | Modèles de VM | Création d'une VM en quelques secondes depuis un modèle (Ubuntu 24.04, Debian 12), versionnée dès sa création | V2 | ✅ |
-| Console | Écran de la VM dans le navigateur (noVNC) | V2 | ❌ |
+| Console | Écran de la VM dans le navigateur (noVNC), relayé par le Server et l'Agent | V2 | ✅ |
 | Stockage | Pools et volumes libvirt : liste, occupation, création d'un pool (dossier) | V2 | ✅ |
 | Réseaux | Réseaux virtuels libvirt : liste, création d'un réseau NAT ou isolé, démarrage / arrêt | V2 | ✅ |
 | Supervision | Graphiques en direct de la charge des nœuds, état des VM, alertes journalisées | V2 | ✅ |
@@ -148,7 +148,7 @@ Les fonctionnalités sont organisées en **trois niveaux**. Un niveau n'est comm
 |---|---|---|
 | Tableau de bord des nœuds et des VM, supervision en direct | V2 | ✅ |
 | Page de chaque VM : actions, onglet « Versions » (graphe, diff, chaîne qcow2, journal) | V2 | ✅ |
-| Page de chaque VM : console | V2 | ❌ |
+| Page de chaque VM : console (noVNC) | V2 | ✅ |
 | Graphe des branches et commits, mis à jour après chaque action | V2 | ✅ |
 | Stockage, réseaux, modèles de VM, administration (comptes, sessions, journal, nœuds) | V2 | ✅ |
 | Vignette (capture d'écran) sur chaque commit, comparaison avant / après | V2 | ❌ |
@@ -251,22 +251,22 @@ flowchart LR
 
     WEB --> API
     CLI --> CORE
-    WEB -.-> NOVNC
+    WEB --> NOVNC
     API --> INV & ADM & AUD & PKI
     API --> MON
     MON --> AAPI
     API -.-> PR & CIS
     INV --> AAPI
-    NOVNC -.-> AAPI
+    NOVNC --> AAPI
     AAPI --> CORE
     CORE --> LV & QI & GFS
     LV --> KVM
 
     classDef prevu fill:#f4f4f4,stroke:#999,stroke-dasharray:5 4,color:#777
-    class NOVNC,PR,CIS prevu
+    class PR,CIS prevu
 ```
 
-Les **blocs en pointillés** ne sont pas réalisés au rendu : console noVNC (V2), pull requests et CI de VM (V3, bonus). Tout le reste fonctionne sur `node-01` et `node-02`.
+Les **blocs en pointillés** ne sont pas réalisés au rendu : pull requests et CI de VM (V3, bonus). Tout le reste fonctionne sur `node-01` et `node-02`.
 
 **Un seul cœur :** la bibliothèque Python `vmhub` contient toute la logique (versions, diff, remotes, gestion des VM). L'Agent l'expose au serveur, et `vmgit` peut l'appeler directement quand il tourne sur un nœud. La logique n'est codée qu'à un seul endroit.
 
@@ -307,7 +307,7 @@ Les sous-commandes sont écrites avec Typer : une fonction par commande, et l'ai
 - **Enrôlement :** l'administrateur génère un jeton à usage unique dans l'interface. L'Agent l'utilise une seule fois pour s'enregistrer et recevoir un certificat client. Ensuite, Server et Agent communiquent en **TLS mutuel (mTLS)**.
 - Le Server envoie des ordres (« commit de la VM X », « démarre la VM Y ») et l'Agent les exécute avec la bibliothèque `vmhub`, puis renvoie le résultat. Les opérations longues (push, création de VM) sont des appels directs, sans suivi de progression.
 - Pour la supervision, le Server interroge chaque Agent au plus une fois toutes les 10 secondes (CPU, mémoire, disque, réseau du nœud et de ses VM).
-- *(non réalisé)* La console devait passer par le Server : WebSocket authentifiée relayée jusqu'au VNC de la VM via l'Agent. Les VM ont bien un VNC, mais il n'écoute que sur `127.0.0.1` du nœud et n'est pas relayé.
+- **Console** : le navigateur (noVNC) ouvre une WebSocket vers le Server, qui vérifie la session, le rôle et l'origine de la page, puis la relaie jusqu'à l'Agent en TLS mutuel ; l'Agent la relie au VNC de la VM, qui n'écoute que sur `127.0.0.1` du nœud. **Le VNC n'est jamais exposé.**
 
 ### Server et Agents (en place)
 
@@ -399,7 +399,8 @@ vmgit diff main test-nginx
 | `qemu-img` | Réutilisé | Création et manipulation des disques qcow2 |
 | libguestfs | Réutilisé | Lecture des systèmes de fichiers (diff), écriture de la configuration cloud-init dans les disques |
 | Images cloud Ubuntu et Debian, cloud-init | Réutilisé | Modèles de VM et leur configuration au premier démarrage |
-| noVNC + websockify | Non intégré | Prévu pour la console dans le navigateur |
+| noVNC 1.5.0 | Réutilisé | Affichage de l'écran des VM dans le navigateur (copie dans `vmhub/server/static/novnc/`, licence MPL 2.0) |
+| `websockets` | Réutilisé | Relais WebSocket du Server vers l'Agent (console) |
 | FastAPI, Typer, SQLite | Réutilisé | Frameworks et stockage |
 | WireGuard, Caddy | Réutilisé | Tunnel chiffré entre les machines, HTTPS |
 | VMHub Server (API, inventaire, supervision et alertes, administration, MFA) | Développé | Plateforme centrale |
@@ -615,7 +616,11 @@ Les erreurs sont claires et rien n'est laissé à moitié : nom déjà pris, mod
 |---|---|---|
 | `GET /api/stats` | Lecteur | Mesures en direct de tous les nœuds et de leurs VM, état (en ligne / injoignable) et historique court |
 
-La console noVNC reste simulée dans l'interface.
+**Console (en place)** : onglet **Console** d'une VM en marche. Le navigateur affiche l'écran avec noVNC ; le flux suit le chemin navigateur → Server (WebSocket, session complète, rôle Développeur, origine vérifiée) → Agent (WebSocket en TLS mutuel, à travers WireGuard) → VNC de la VM sur `127.0.0.1` du nœud. Chaque ouverture est journalisée (`console`, ou `refusé` avec la raison). Boutons « Ctrl+Alt+Suppr » et « Reconnecter ».
+
+| Route | Rôle minimum | Effet |
+|---|---|---|
+| `WebSocket /api/nodes/{nœud}/vms/{vm}/console` | Développeur | Flux VNC de la VM (protocole RFB) ; fermé avec un code et une raison si la VM est arrêtée, le rôle insuffisant, l'origine étrangère ou le nœud injoignable |
 
 ---
 
@@ -626,7 +631,7 @@ La console noVNC reste simulée dans l'interface.
 | Rôle | Droits |
 |---|---|
 | **Lecteur** | Consultation : tableau de bord, supervision, versions, `diff`, journaux des VM, stockage, réseaux, modèles |
-| **Développeur** | + démarrer / arrêter les VM, `commit`, `branch`, `tag`, `checkout`, `fork`, `push` |
+| **Développeur** | + démarrer / arrêter les VM, console, `commit`, `branch`, `tag`, `checkout`, `fork`, `push` |
 | **Admin** | + créer / supprimer des VM, créer des pools et des réseaux, démarrer / arrêter un réseau, supprimer une branche, `checkout --force`, `push --force`, comptes, sessions, enrôlement et retrait des nœuds |
 
 Les rôles sont vérifiés par le Server à chaque appel ; chaque refus est journalisé avec le compte et l'adresse IP.
@@ -711,12 +716,12 @@ Les refus ont la même forme, avec `"result":"refusé"` et la raison (`"reason":
 
 ## 9. Tests
 
-**183 tests** (`pytest`), lancés par la CI GitHub Actions à chaque pull request :
+**188 tests** (`pytest`), lancés par la CI GitHub Actions à chaque pull request :
 
 | Job CI | Contenu |
 |---|---|
 | Lint (`ruff`) | Style et erreurs courantes |
-| Tests (Python 3.11, 3.12, 3.13) | Tous les tests sans KVM (174) : dépôt `.vmgit/`, chaînes qcow2 réelles avec l'hyperviseur simulé, CLI, Server (connexion, MFA, rôles, administration), API, Agent en **TLS mutuel réel** (enrôlement, refus), push / pull / fork entre deux Agents, stockage, réseaux, création de VM, supervision et alertes |
+| Tests (Python 3.11, 3.12, 3.13) | Tous les tests sans KVM (179) : dépôt `.vmgit/`, chaînes qcow2 réelles avec l'hyperviseur simulé, CLI, Server (connexion, MFA, rôles, administration), API, Agent en **TLS mutuel réel** (enrôlement, refus), push / pull / fork entre deux Agents, stockage, réseaux, création de VM, supervision et alertes, console (relais WebSocket de bout en bout à travers un vrai Agent) |
 | Intégration libvirt (vraie VM KVM) | Tests avec un vrai libvirt et libguestfs sur le runner (ignorés ailleurs) : VM démarrée, commit à chaud, fork, diff sur un vrai système de fichiers ext4, réseau et pool réels |
 | Installation d'un nœud | `deploy/install.sh agent` sur une machine neuve, deuxième passage (mise à jour), puis une vraie VM versionnée et démarrée par l'utilisateur `vmhub` |
 
@@ -726,6 +731,7 @@ Les refus ont la même forme, avec `"result":"refusé"` et la raison (`"reason":
 | `test_server.py`, `test_admin.py`, `test_api.py` | Connexion, TOTP, codes de secours, blocages, CSRF, comptes et sessions, rôles de l'API, journal |
 | `test_agent.py`, `test_transfer.py` | Enrôlement, TLS mutuel, jeton à usage unique, nœud injoignable, push complet et incrémental, fork |
 | `test_resources.py`, `test_provision.py`, `test_monitoring.py` | Stockage, réseaux, modèles (empreinte refusée), création et suppression de VM, supervision et alertes |
+| `test_console.py` | Console : relais navigateur → Server → Agent (TLS mutuel réel) → VNC, refus (sans session, rôle Lecteur, autre origine), VNC injoignable |
 | `test_libvirt.py`, `test_diff.py`, `test_resources_libvirt.py` | Vrai libvirt et vrai système de fichiers (job dédié) |
 
 **Tests d'erreurs** : référence corrompue dans `.vmgit/`, chaîne qcow2 invalide, checkout refusé avec changements non commités, droits insuffisants (journalisés), Agent injoignable, jeton d'enrôlement réutilisé, client sans certificat, modèle dont l'empreinte ne correspond pas, sous-réseau qui chevauche un réseau existant, création de VM qui échoue sans rien laisser.
@@ -738,7 +744,7 @@ En plus de la CI, chaque fonctionnalité a été essayée sur `node-01` et `node
 
 - **Pas de `merge` de branches** : fusionner deux systèmes de fichiers de façon fiable est un problème quasi insoluble (`cherry-pick` de fichiers était prévu à la place, en V3).
 - Les **longues chaînes de commits** dégradent les performances disque ; `gc`, qui les fusionnerait, n'est pas réalisé.
-- **Non réalisés** : console noVNC, `clone`, vignettes de commit, et tout le niveau V3 (pull requests, CI de VM, tests de chaos, `bisect`, hooks, `--with-ram`, rewind, `stash`, `cherry-pick`, `gc`, VM éphémères).
+- **Non réalisés** : `clone`, vignettes de commit, et tout le niveau V3 (pull requests, CI de VM, tests de chaos, `bisect`, hooks, `--with-ram`, rewind, `stash`, `cherry-pick`, `gc`, VM éphémères).
 - **Pas de suivi de progression** des opérations longues (push d'une grosse VM, création) : l'interface attend la fin de l'appel.
 - Une VM poussée sur un autre nœud reçoit une nouvelle adresse MAC ; si son système lie le réseau à la MAC (cas des images cloud par défaut), elle n'obtient pas d'adresse IP ([#63](https://github.com/Zeykouille/VMHub/issues/63)). Les VM créées depuis un modèle VMHub ne sont pas concernées.
 - Première version limitée à **un disque par VM**, au format qcow2.
@@ -746,7 +752,7 @@ En plus de la CI, chaque fonctionnalité a été essayée sur `node-01` et `node
 - **`node-01` et `node-02` sont deux VM Hyper-V du même PC**, avec KVM imbriqué : les performances sont inférieures à du KVM natif, et les deux nœuds tombent si le PC est éteint. C'est suffisant pour démontrer le multi-hyperviseur, pas pour de la haute disponibilité.
 - **Stockage et réseaux en version simple** : pas de suppression de pool ou de réseau depuis l'interface, pools de type dossier uniquement.
 - **Création de VM** : copie complète du modèle (pas de clone lié : `vmgit init` exige un disque autonome ; les copies instantanées se font ensuite avec `fork`), un seul disque par VM, modèles Ubuntu 24.04 et Debian 12 uniquement (pas d'Alpine).
-- **Console noVNC** n'est pas branchée : cet écran de l'interface reste une maquette.
+- **Console** : pas de copier-coller ni de redimensionnement de l'écran de la VM depuis le navigateur ; le VNC des VM est sans mot de passe (il n'est joignable que par le relais authentifié de l'Agent).
 - **Supervision** : l'historique est relevé quand un écran de l'interface est ouvert, et gardé en mémoire (perdu au redémarrage du Server) ; pas d'alerte par e-mail, seulement dans le journal d'audit et à l'écran.
 - Si le PC est éteint, l'interface reste en ligne mais n'a plus de nœud à piloter.
 
@@ -765,7 +771,7 @@ Planning détaillé : **[docs/ROADMAP.md](docs/ROADMAP.md)**. Suivi des tâches 
 | **Rendu final** | 11 → 13 déc. | README, bilan IA, vidéo |
 | **V3 — Bonus** | si avance | Pull requests, CI de VM, `bisect`, `--with-ram` et rewind, hooks, chaos, `stash`, `cherry-pick`, `gc`, VM éphémères |
 
-**Bilan au rendu :** M0, V1 et V2 sont réalisés, sauf la console noVNC, `clone` et les vignettes de commit. V3 n'a pas été commencé. `node-01` a pris du retard (le PC est resté sous Windows) : il a été monté le 12 décembre en VM Hyper-V, avec `node-02` à côté.
+**Bilan au rendu :** M0, V1 et V2 sont réalisés, sauf `clone` et les vignettes de commit. V3 n'a pas été commencé. `node-01` a pris du retard (le PC est resté sous Windows) : il a été monté le 12 décembre en VM Hyper-V, avec `node-02` à côté.
 
 ### Scénario de démonstration
 
