@@ -13,10 +13,11 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
+from ..console import CLOSE_NOT_FOUND, CLOSE_REFUSED, close_reason, relay_tcp
 from ..errors import VMHubError, http_status
 from ..nodes import LocalNode
 
@@ -104,6 +105,18 @@ def create_agent_app(node: LocalNode) -> FastAPI:
     def create_vm(body: CreateVmIn):
         options = body.model_dump(exclude={"name", "template", "author"})
         return run(lambda: node.create_vm(body.name, body.template, body.author, **options))
+
+    @app.websocket(f"{p}/vms/{{vm}}/console")
+    async def console(ws: WebSocket, vm: str):
+        """Flux VNC de la VM, pour le Server (TLS mutuel) : relayé vers 127.0.0.1 du nœud."""
+        await ws.accept()
+        try:
+            port = node.console_port(vm)
+        except VMHubError as exc:
+            code = CLOSE_NOT_FOUND if http_status(exc) == 404 else CLOSE_REFUSED
+            await ws.close(code=code, reason=close_reason(exc.message))
+            return
+        await relay_tcp(ws, "127.0.0.1", port)
 
     @app.get(f"{p}/stats")
     def stats():

@@ -152,6 +152,17 @@ class LibvirtHypervisor:
         except self._libvirt.libvirtError as exc:
             raise HypervisorError(f"définition de la VM refusée par libvirt : {exc.get_error_message()}") from exc
 
+    def vnc_port(self, vm: str) -> int:  # pragma: no cover - testé sur node-01
+        """Port de l'écran VNC de la VM en marche (VNC n'écoute que sur 127.0.0.1 du nœud)."""
+        dom = self._domain(vm)
+        if not dom.isActive():
+            raise OperationRefusedError(f"la VM « {vm} » est arrêtée : démarrez-la pour ouvrir sa console")
+        for graphics in ET.fromstring(dom.XMLDesc(0)).findall("./devices/graphics"):
+            port = graphics.get("port")
+            if graphics.get("type") == "vnc" and port and port != "-1":
+                return int(port)
+        raise OperationRefusedError(f"la VM « {vm} » n'a pas d'écran VNC")
+
     def undefine(self, vm: str) -> None:  # pragma: no cover - testé sur node-01
         """Retire la VM de libvirt (ses disques sont supprimés à part, avec le dépôt)."""
         dom = self._domain(vm)

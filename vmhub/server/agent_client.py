@@ -27,6 +27,7 @@ class AgentNode:
         context = ssl.create_default_context(cafile=str(ca))
         context.load_cert_chain(str(cert), str(key))
         context.minimum_version = ssl.TLSVersion.TLSv1_2
+        self.ssl_context = context  # réutilisé pour la WebSocket de la console
         self._client = httpx.Client(
             base_url=f"https://{address}/agent/v1",
             verify=context,
@@ -145,6 +146,9 @@ class AgentNode:
 
     def simulate_write(self, name: str, author: str) -> dict:
         return self._call("POST", f"{self._vm(name)}/simulate-write", json={"author": author})
+
+    def console_url(self, name: str) -> str:
+        return f"wss://{self.address}/agent/v1{self._vm(name)}/console"
 
     def stats(self) -> dict:
         return self._call("GET", "/stats", timeout=15)
