@@ -169,6 +169,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         inject = f"<script>window.VMHUB_SESSION = {session};</script>\n</head>"
         return HTMLResponse(html.replace("</head>", inject, 1))
 
+    @app.get("/console/{node}/{vm}", response_class=HTMLResponse)
+    def console_page(request: Request, node: str, vm: str):
+        # Console d'une VM en pleine page (nouvel onglet). Les droits sont vérifiés par le WebSocket.
+        s = current(request)
+        if s is None:
+            return redirect("/login")
+        if s["stage"] != "full":
+            return redirect("/mfa")
+        return HTMLResponse((HERE / "static" / "console.html").read_text(encoding="utf-8"))
+
     @app.get("/login", response_class=HTMLResponse)
     def login_form(request: Request):
         s = current(request)

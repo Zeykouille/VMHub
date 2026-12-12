@@ -93,6 +93,14 @@ def test_parcours_activation_complet(client, settings):
     assert PASSWORD not in settings.audit_path.read_text()
 
 
+def test_page_console_plein_ecran(client, settings):
+    r = client.get("/console/node-01/vm-1")
+    assert r.status_code == 303 and r.headers["location"] == "/login"
+    activate(client, settings)
+    r = client.get("/console/node-01/vm-1")
+    assert r.status_code == 200 and "/static/novnc/core/rfb.js" in r.text
+
+
 def test_lien_activation_usage_unique(client, settings):
     _, _, token = new_user(settings)
     assert client.post(f"/setup/{token}", data={"password": PASSWORD, "confirm": PASSWORD}).status_code == 303

@@ -479,7 +479,7 @@ function viewVM(name, cur) {
     <div class="Box"><div class="Box-header"><h2 style="font-size:14px">Ressources</h2></div><div class="Box-body">${v.cpu} vCPU<br>Mémoire · ${v.ram} Go${progress(v.status === "on" ? 46 : 0)}Disque · ${v.disk} Go${progress(31)}</div></div></div>`;
   } else if (cur === "Console" && v.real) {
     h += v.status === "on"
-      ? `<div class="toolbar"><span id="console-status" class="muted">Connexion…</span><div class="spacer"></div><button class="btn sm" id="console-cad">Ctrl+Alt+Suppr</button><button class="btn sm" id="console-reco">Reconnecter</button></div>
+      ? `<div class="toolbar"><span id="console-status" class="muted">Connexion…</span><div class="spacer"></div><button class="btn sm" id="console-cad">Ctrl+Alt+Suppr</button><button class="btn sm" id="console-reco">Reconnecter</button><button class="btn sm" id="console-tab">Ouvrir en grand ↗</button></div>
         <div id="console-slot" style="height:480px;background:#000;border-radius:6px;overflow:hidden;border:1px solid #30363d"></div>
         <p class="muted" style="font-size:12px">Console noVNC relayée par le Server puis l'Agent, en TLS mutuel à travers WireGuard. Le VNC de la VM n'écoute que sur le nœud et n'est jamais exposé. Cliquez dans l'écran pour envoyer le clavier.</p>`
       : `<div class="Box Box-body muted">La VM est arrêtée. Démarrez-la pour ouvrir la console.</div>`;
@@ -1141,14 +1141,23 @@ function placeConsole() {
   if (slot && CONSOLE.host && CONSOLE.host.parentNode !== slot) slot.appendChild(CONSOLE.host);
   const cad = $("#console-cad"), reco = $("#console-reco");
   if (cad) cad.onclick = () => CONSOLE.rfb && CONSOLE.rfb.sendCtrlAltDel();
-  if (reco) reco.onclick = () => { const v = vm(state.sel.name); if (v) connectConsole(v); };
+  if (reco) reco.onclick = () => { const v = vm(state.sel.name); if (v) { CONSOLE.detached = null; connectConsole(v); } };
+  const tab = $("#console-tab");
+  if (tab) tab.onclick = () => {
+    /* une seule session VNC à la fois : on libère la console intégrée pour l'onglet */
+    const v = vm(state.sel.name); if (!v) return;
+    disconnectConsole(); CONSOLE.detached = keyOf(v); consoleStatus("Console ouverte dans un autre onglet. « Reconnecter » pour la reprendre ici.");
+    window.open(`/console/${encodeURIComponent(v.node)}/${encodeURIComponent(v.name)}`, "_blank", "noopener");
+  };
   consoleStatus(CONSOLE.status);
 }
 function syncConsole(cur) {
   /* ouvre la console en arrivant sur l'onglet, la ferme en le quittant */
   const v = state.sel.type === "vm" ? vm(state.sel.name) : null;
   const wanted = v && v.real && v.status === "on" && cur === "Console";
-  if (!wanted) { if (CONSOLE.key) disconnectConsole(); return; }
+  if (!wanted) { CONSOLE.detached = null; if (CONSOLE.key) disconnectConsole(); return; }
+  if (CONSOLE.detached === keyOf(v)) { placeConsole(); return; }  // console ouverte dans un autre onglet
+  CONSOLE.detached = null;
   if (CONSOLE.key === keyOf(v) && CONSOLE.rfb) placeConsole();
   else connectConsole(v);
 }
