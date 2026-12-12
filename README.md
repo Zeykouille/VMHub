@@ -8,14 +8,14 @@
 >
 > VMHub est une petite plateforme de virtualisation multi-hyperviseurs, dans l'esprit de Proxmox, avec une fonctionnalité que Proxmox n'a pas : **la gestion de versions des machines virtuelles façon Git**. `commit`, `branch`, `checkout`, `diff`, `push`/`pull` entre hyperviseurs, `fork`, pull requests, CI et retour dans le temps.
 
-> **Statut : projet en cours de développement.** Ce README décrit la cible du projet. Les sections marquées *(à venir)* seront complétées au fil de l'avancement.
+> **Statut au rendu (13 décembre 2026) :** V1 (versioning) et V2 (plateforme) fonctionnent sur deux vrais hyperviseurs, `node-01` et `node-02`, pilotés depuis le serveur public. Ne sont **pas réalisés** : la console noVNC, `clone`, les vignettes de commit, et tout le niveau V3 (pull requests, CI de VM, `bisect`, `--with-ram`, rewind…). Les tableaux de la section 2 indiquent l'état de chaque fonctionnalité (✅ fait, ❌ non fait), et la section 10 liste les limites.
 
 **Documents du projet :**
 [Méthode de travail](CONTRIBUTING.md) ·
 [Roadmap](docs/ROADMAP.md) ·
 [Infrastructure](docs/INFRASTRUCTURE.md) ·
 [Journal IA](docs/journal-ia.md) ·
-[Maquette de l'interface](docs/maquette/README.md) ·
+[Interface web](docs/maquette/README.md) ·
 [Script de la vidéo](docs/VIDEO.md) ·
 [Tableau de suivi](https://github.com/users/Zeykouille/projects/1)
 
@@ -71,7 +71,7 @@ vmgit push node-02 main                # envoi de la branche vers un autre hyper
 
 ## 2. Fonctionnalités
 
-Les fonctionnalités sont organisées en **trois niveaux**. Un niveau n'est commencé que lorsque le précédent fonctionne de bout en bout. Le projet est rendu le **dimanche 13 décembre 2026** : le niveau V3 n'est pas garanti (voir la [roadmap](docs/ROADMAP.md)).
+Les fonctionnalités sont organisées en **trois niveaux**. Un niveau n'est commencé que lorsque le précédent fonctionne de bout en bout. Le projet est rendu le **dimanche 13 décembre 2026** ; le niveau V3 (bonus) n'a pas été commencé (voir la [roadmap](docs/ROADMAP.md)). Colonne **État** : ✅ réalisé et testé, ❌ non réalisé.
 
 | Niveau | Objectif |
 |---|---|
@@ -81,76 +81,79 @@ Les fonctionnalités sont organisées en **trois niveaux**. Un niveau n'est comm
 
 ### Module 1 — vmgit (cœur du versioning)
 
-| Fonctionnalité | Description | Niveau |
-|---|---|---|
-| `init` | Place une VM libvirt existante sous contrôle de version | V1 |
-| `commit` | Fige l'état du disque (à froid ou à chaud) | V1 |
-| `branch` / `checkout` | Crée une branche, fait basculer la VM dessus | V1 |
-| `log --graph` | Historique des commits sous forme d'arbre | V1 |
-| `diff` | Fichiers ajoutés / modifiés / supprimés entre deux commits, diff texte des fichiers de configuration | V1 |
-| `tag` | Nom fixe sur un commit (`v1`, `avant-maj`…) | V1 |
-| `commit --with-ram` | Sauvegarde aussi la mémoire : la VM reprend exactement où elle en était | V3 |
-| `stash` | Met de côté les changements non commités | V3 |
-| `cherry-pick <fichier>` | Récupère un fichier précis depuis un autre commit | V3 |
-| `gc` / `squash` | Fusionne les chaînes de disques trop longues | V3 |
+| Fonctionnalité | Description | Niveau | État |
+|---|---|---|---|
+| `init` | Place une VM libvirt existante sous contrôle de version | V1 | ✅ |
+| `commit` | Fige l'état du disque (à froid, ou à chaud avec `--live`) | V1 | ✅ |
+| `branch` / `checkout` | Crée une branche, fait basculer la VM dessus | V1 | ✅ |
+| `log --graph` | Historique des commits sous forme d'arbre | V1 | ✅ |
+| `diff` | Fichiers ajoutés / modifiés / supprimés entre deux commits, diff texte des fichiers de configuration | V1 | ✅ |
+| `tag` | Nom fixe sur un commit (`v1`, `avant-maj`…) | V1 | ✅ |
+| `fsck` | Vérifie l'intégrité des disques et des branches | V1 | ✅ |
+| `commit --with-ram` | Sauvegarde aussi la mémoire : la VM reprend exactement où elle en était | V3 | ❌ |
+| `stash` | Met de côté les changements non commités | V3 | ❌ |
+| `cherry-pick <fichier>` | Récupère un fichier précis depuis un autre commit | V3 | ❌ |
+| `gc` / `squash` | Fusionne les chaînes de disques trop longues | V3 | ❌ |
 
 ### Module 2 — Gestion de la plateforme (à la Proxmox)
 
-| Fonctionnalité | Description | Niveau |
-|---|---|---|
-| Enrôlement des nœuds | Un hyperviseur rejoint la plateforme en installant l'Agent avec un jeton à usage unique | V2 |
-| Tableau de bord | Liste des nœuds et de leurs VM, état, CPU, RAM, disque | V2 |
-| Cycle de vie des VM | Créer, démarrer, arrêter, redémarrer, supprimer | V2 |
-| Modèles de VM | Création d'une VM en un clic depuis un modèle (Alpine, Debian) | V2 |
-| Console | Écran de la VM dans le navigateur (noVNC) | V2 |
-| Stockage | Pools et volumes libvirt : liste, occupation, création d'un pool (dossier) | V2 |
-| Réseaux | Réseaux virtuels libvirt : liste, création d'un réseau NAT ou isolé, démarrage / arrêt | V2 |
-| Supervision | Graphiques en direct de la charge des nœuds et des VM, alertes simples | V2 |
+| Fonctionnalité | Description | Niveau | État |
+|---|---|---|---|
+| Enrôlement des nœuds | Un hyperviseur rejoint la plateforme en installant l'Agent avec un jeton à usage unique | V2 | ✅ |
+| Tableau de bord | Liste des nœuds et de leurs VM, état, CPU, RAM, disque, mis à jour en direct | V2 | ✅ |
+| Cycle de vie des VM | Créer, démarrer, arrêter (propre ou forcé), redémarrer, supprimer | V2 | ✅ |
+| Modèles de VM | Création d'une VM en quelques secondes depuis un modèle (Ubuntu 24.04, Debian 12), versionnée dès sa création | V2 | ✅ |
+| Console | Écran de la VM dans le navigateur (noVNC) | V2 | ❌ |
+| Stockage | Pools et volumes libvirt : liste, occupation, création d'un pool (dossier) | V2 | ✅ |
+| Réseaux | Réseaux virtuels libvirt : liste, création d'un réseau NAT ou isolé, démarrage / arrêt | V2 | ✅ |
+| Supervision | Graphiques en direct de la charge des nœuds, état des VM, alertes journalisées | V2 | ✅ |
 
 ### Module 3 — Remotes et multi-hyperviseur
 
-| Fonctionnalité | Description | Niveau |
-|---|---|---|
-| `remote add` | Déclare un autre nœud comme remote | V2 |
-| `push` / `pull` | Envoie / récupère une branche (uniquement les couches manquantes) | V2 |
-| `clone` | Copie complète d'une VM versionnée depuis un autre nœud | V2 |
-| `fork` | Clone instantané (*linked clone* qcow2) quasi gratuit en espace disque | V2 |
+| Fonctionnalité | Description | Niveau | État |
+|---|---|---|---|
+| `remote add` | Déclare un autre nœud comme remote | V2 | ✅ |
+| `push` / `pull` | Envoie / récupère une branche (uniquement les couches manquantes) ; dans l'interface, « Push » vers un autre nœud | V2 | ✅ |
+| `clone` | Copie complète d'une VM versionnée depuis un autre nœud (le `push` d'une branche vers un nœud où la VM n'existe pas la crée déjà) | V2 | ❌ |
+| `fork` | Clone instantané (*linked clone* qcow2) quasi gratuit en espace disque | V2 | ✅ |
 
 ### Module 4 — Pull requests de VM
 
-| Fonctionnalité | Description | Niveau |
-|---|---|---|
-| Ouverture d'une PR | Propose une branche à intégrer dans `main` | V3 |
-| Relecture | Diff des fichiers, captures d'écran avant / après, statut de la CI | V3 |
-| Validation | Approbation réservée aux rôles autorisés, puis la branche devient `main` | V3 |
+| Fonctionnalité | Description | Niveau | État |
+|---|---|---|---|
+| Ouverture d'une PR | Propose une branche à intégrer dans `main` | V3 | ❌ |
+| Relecture | Diff des fichiers, captures d'écran avant / après, statut de la CI | V3 | ❌ |
+| Validation | Approbation réservée aux rôles autorisés, puis la branche devient `main` | V3 | ❌ |
 
 ### Module 5 — CI pour VM
 
-| Fonctionnalité | Description | Niveau |
-|---|---|---|
-| `.vmgit-ci.yml` | Tests lancés **dans la VM** à chaque commit (port ouvert, service actif, disque…) | V3 |
-| Statut sur le graphe | Commits affichés en vert / rouge | V3 |
-| Tests de chaos | Latence réseau, disque ralenti, CPU bridé injectés pendant la CI | V3 |
-| `bisect` | Trouve automatiquement le commit qui a cassé la CI | V3 |
-| Hooks `pre-commit` | Ex. : refuse un commit si la VM contient des clés privées ou des secrets | V3 |
+| Fonctionnalité | Description | Niveau | État |
+|---|---|---|---|
+| `.vmgit-ci.yml` | Tests lancés **dans la VM** à chaque commit (port ouvert, service actif, disque…) | V3 | ❌ |
+| Statut sur le graphe | Commits affichés en vert / rouge | V3 | ❌ |
+| Tests de chaos | Latence réseau, disque ralenti, CPU bridé injectés pendant la CI | V3 | ❌ |
+| `bisect` | Trouve automatiquement le commit qui a cassé la CI | V3 | ❌ |
+| Hooks `pre-commit` | Ex. : refuse un commit si la VM contient des clés privées ou des secrets | V3 | ❌ |
 
 ### Module 6 — Machine à remonter le temps et bac à sable
 
-| Fonctionnalité | Description | Niveau |
-|---|---|---|
-| Rewind | Commits automatiques avec RAM + barre de temps pour revenir en arrière | V3 |
-| `run --ephemeral` | VM jetable lancée depuis n'importe quel commit, détruite à l'arrêt | V3 |
+| Fonctionnalité | Description | Niveau | État |
+|---|---|---|---|
+| Rewind | Commits automatiques avec RAM + barre de temps pour revenir en arrière | V3 | ❌ |
+| `run --ephemeral` | VM jetable lancée depuis n'importe quel commit, détruite à l'arrêt | V3 | ❌ |
 
 ### Interface web
 
-| Fonctionnalité | Niveau |
-|---|---|
-| Tableau de bord des nœuds et des VM | V2 |
-| Page de chaque VM : console, actions, onglet « Versions » | V2 |
-| Graphe des branches et commits mis à jour en direct | V2 |
-| Vignette (capture d'écran) sur chaque commit, comparaison avant / après | V2 |
-| Chronomètre de chaque `checkout` | V2 |
-| Pages de pull requests et de résultats de CI | V3 |
+| Fonctionnalité | Niveau | État |
+|---|---|---|
+| Tableau de bord des nœuds et des VM, supervision en direct | V2 | ✅ |
+| Page de chaque VM : actions, onglet « Versions » (graphe, diff, chaîne qcow2, journal) | V2 | ✅ |
+| Page de chaque VM : console | V2 | ❌ |
+| Graphe des branches et commits, mis à jour après chaque action | V2 | ✅ |
+| Stockage, réseaux, modèles de VM, administration (comptes, sessions, journal, nœuds) | V2 | ✅ |
+| Vignette (capture d'écran) sur chaque commit, comparaison avant / après | V2 | ❌ |
+| Chronomètre de chaque `checkout` | V2 | ✅ |
+| Pages de pull requests et de résultats de CI | V3 | ❌ |
 
 ---
 
@@ -166,7 +169,7 @@ flowchart TB
         direction TB
         CADDY["Caddy<br/>HTTPS :443"]
         SERVER["VMHub Server<br/>FastAPI · interface web"]
-        SDB[("SQLite<br/>utilisateurs · rôles<br/>PR · CI · inventaire")]
+        SDB[("SQLite<br/>comptes · rôles · sessions<br/>nœuds enrôlés")]
         SLOG[("Journal d'audit<br/>JSON Lines")]
         WGS["WireGuard<br/>10.10.0.1 · :51820/udp"]
         CADDY --> SERVER
@@ -183,7 +186,7 @@ flowchart TB
             R1[("Dépôts .vmgit/<br/>disques qcow2")]
             A1 --> LV1
             A1 --- R1
-            VMA["VM de démo<br/>Alpine · Debian"]
+            VMA["VM créées depuis un modèle<br/>Ubuntu · Debian"]
             LV1 --> VMA
         end
         subgraph N2["node-02 · 10.10.0.12 — VM Hyper-V sœur, KVM imbriqué"]
@@ -193,7 +196,7 @@ flowchart TB
             R2[("Dépôts .vmgit/<br/>disques qcow2")]
             A2 --> LV2
             A2 --- R2
-            VMB["VM de démo"]
+            VMB["VM reçues par push<br/>ou créées sur place"]
             LV2 --> VMB
         end
     end
@@ -210,7 +213,7 @@ flowchart TB
 - **Le serveur public ne fait tourner aucune VM.** Il n'a pas KVM (pas de virtualisation imbriquée chez Oracle), et il n'en a pas besoin : il ne fait que décider, afficher et journaliser.
 - **Les disques restent sur les hyperviseurs.** Toutes les opérations lourdes (commit, diff, push) sont exécutées localement par l'Agent, au plus près des disques.
 - **Le PC n'expose aucun port sur Internet.** C'est lui qui ouvre le tunnel WireGuard vers le serveur. Les Agents n'écoutent que sur l'interface WireGuard.
-- **`node-02` est créé par VMHub lui-même** sur `node-01`, avec la virtualisation imbriquée : on utilise notre outil pour monter notre propre labo.
+- **`node-01` et `node-02` sont deux VM Hyper-V sœurs** sur le PC (Windows 11 Pro), avec KVM imbriqué : un seul PC suffit pour une vraie démo multi-hyperviseur. Le détail et les pièges sont dans [docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md).
 - Ajouter un hyperviseur = installer un Agent et l'enrôler. Le modèle est celui de vCenter / ESXi ou d'oVirt.
 
 ### Vue logique
@@ -250,7 +253,9 @@ flowchart LR
     CLI --> CORE
     WEB -.-> NOVNC
     API --> INV & ADM & AUD & PKI
-    API -.-> MON & PR & CIS
+    API --> MON
+    MON --> AAPI
+    API -.-> PR & CIS
     INV --> AAPI
     NOVNC -.-> AAPI
     AAPI --> CORE
@@ -258,10 +263,10 @@ flowchart LR
     LV --> KVM
 
     classDef prevu fill:#f4f4f4,stroke:#999,stroke-dasharray:5 4,color:#777
-    class MON,NOVNC,PR,CIS prevu
+    class NOVNC,PR,CIS prevu
 ```
 
-Les **blocs en pointillés** ne sont pas réalisés au rendu : console noVNC et supervision (V2, restées en maquette), pull requests et CI de VM (V3, bonus). Tout le reste fonctionne sur `node-01` et `node-02`.
+Les **blocs en pointillés** ne sont pas réalisés au rendu : console noVNC (V2), pull requests et CI de VM (V3, bonus). Tout le reste fonctionne sur `node-01` et `node-02`.
 
 **Un seul cœur :** la bibliothèque Python `vmhub` contient toute la logique (versions, diff, remotes, gestion des VM). L'Agent l'expose au serveur, et `vmgit` peut l'appeler directement quand il tourne sur un nœud. La logique n'est codée qu'à un seul endroit.
 
@@ -271,8 +276,11 @@ Les **blocs en pointillés** ne sont pas réalisés au rendu : console noVNC et 
 |---|---|---|
 | Commits, branches, tags, `HEAD`, remotes | Dépôt `.vmgit/` (fichiers, comme `.git/`) | Sur le nœud qui héberge la VM |
 | Disques figés de chaque commit | `.vmgit/objects/` (fichiers qcow2) | Sur le nœud |
-| Utilisateurs, rôles, pull requests, résultats de CI, inventaire | SQLite | Sur le serveur |
-| Journal d'audit | `logs/audit.jsonl` (JSON Lines) | Sur le serveur (et un journal local par Agent) |
+| Comptes, rôles, sessions, nœuds enrôlés, jetons d'enrôlement (sous forme d'empreinte) | SQLite (`/var/lib/vmhub/vmhub.sqlite`) | Sur le serveur |
+| Journal d'audit du Server : connexions, administration, refus, actions sur les nœuds, alertes | `/var/lib/vmhub/audit.jsonl` (JSON Lines) | Sur le serveur |
+| Journal d'audit de chaque VM : commits, checkouts, réceptions, créations… | `.vmgit/logs/audit.jsonl` | Sur le nœud, dans le dépôt de la VM |
+| Modèles de VM, clés SSH installées dans les nouvelles VM | `/var/lib/vmhub-agent/templates/`, `/var/lib/vmhub-agent/authorized_keys` | Sur chaque nœud |
+| Historique court de la supervision | En mémoire (10 minutes) | Sur le serveur |
 
 ---
 
@@ -297,9 +305,9 @@ Les sous-commandes sont écrites avec Typer : une fonction par commande, et l'ai
 
 - L'Agent est un petit service (FastAPI) qui tourne sur chaque hyperviseur et **n'écoute que sur l'interface WireGuard**.
 - **Enrôlement :** l'administrateur génère un jeton à usage unique dans l'interface. L'Agent l'utilise une seule fois pour s'enregistrer et recevoir un certificat client. Ensuite, Server et Agent communiquent en **TLS mutuel (mTLS)**.
-- Le Server envoie des ordres (« commit de la VM X », « démarre la VM Y ») et l'Agent les exécute avec la bibliothèque `vmhub`, puis renvoie le résultat. Les opérations longues (push, diff) sont suivies comme des tâches avec une progression.
-- L'Agent remonte régulièrement l'état du nœud et des VM (CPU, RAM, disque) pour la supervision.
-- La console passe par le Server : le navigateur ouvre une connexion WebSocket authentifiée vers le Server, qui la relaie jusqu'au VNC de la VM via l'Agent. **Le VNC n'est jamais exposé.**
+- Le Server envoie des ordres (« commit de la VM X », « démarre la VM Y ») et l'Agent les exécute avec la bibliothèque `vmhub`, puis renvoie le résultat. Les opérations longues (push, création de VM) sont des appels directs, sans suivi de progression.
+- Pour la supervision, le Server interroge chaque Agent au plus une fois toutes les 10 secondes (CPU, mémoire, disque, réseau du nœud et de ses VM).
+- *(non réalisé)* La console devait passer par le Server : WebSocket authentifiée relayée jusqu'au VNC de la VM via l'Agent. Les VM ont bien un VNC, mais il n'écoute que sur `127.0.0.1` du nœud et n'est pas relayé.
 
 ### Server et Agents (en place)
 
@@ -352,9 +360,9 @@ base.qcow2 ← c1.qcow2 ← c2.qcow2 ← [tête active de main]
 | `commit` | Le disque actif est figé en lecture seule et devient un commit. Un nouveau disque actif vide est créé au-dessus (`qemu-img create -f qcow2 -b <parent> -F qcow2`). |
 | `commit --live` | Snapshot externe à chaud via l'API libvirt (disque seul, atomique, système de fichiers figé si l'agent invité est présent) : la VM continue sur un nouveau disque, l'ancien devient le commit par un lien physique (sans copie). À l'arrêt de la VM, la chaîne est remise en forme (les parents pointent sur les objets figés). Validé sur une vraie VM dans la CI. |
 | `branch` | Nouveau disque actif créé à partir du commit courant. |
-| `checkout` | Arrêt (ou sauvegarde de la RAM) de la VM, remplacement du disque dans le XML libvirt, redémarrage. |
+| `checkout` | VM arrêtée : remplacement du disque dans la définition libvirt par le disque actif de la branche (environ 0,05 s). Refusé s'il y a des changements non commités, sauf avec `--force`. |
 | `fork` | Nouvelle VM libvirt dont le disque s'appuie sur un commit existant. |
-| `gc` | Fusion des couches intermédiaires (`qemu-img commit` / `rebase`). |
+| `gc` | *(non réalisé, V3)* Fusion des couches intermédiaires (`qemu-img commit` / `rebase`). |
 
 La logique de branches n'existe pas dans libvirt : **elle est entièrement implémentée par VMHub**.
 
@@ -387,32 +395,31 @@ vmgit diff main test-nginx
 | Composant | Statut | Rôle |
 |---|---|---|
 | KVM / QEMU | Réutilisé | Hyperviseur |
-| libvirt + `libvirt-python` | Réutilisé | Pilotage des VM, stockage, réseaux, snapshots à chaud, captures d'écran |
+| libvirt + `libvirt-python` | Réutilisé | Pilotage des VM, stockage, réseaux, snapshots à chaud, mesures des VM |
 | `qemu-img` | Réutilisé | Création et manipulation des disques qcow2 |
-| libguestfs | Réutilisé | Lecture des systèmes de fichiers des disques |
-| noVNC + websockify | Réutilisé | Affichage de l'écran des VM dans le navigateur |
+| libguestfs | Réutilisé | Lecture des systèmes de fichiers (diff), écriture de la configuration cloud-init dans les disques |
+| Images cloud Ubuntu et Debian, cloud-init | Réutilisé | Modèles de VM et leur configuration au premier démarrage |
+| noVNC + websockify | Non intégré | Prévu pour la console dans le navigateur |
 | FastAPI, Typer, SQLite | Réutilisé | Frameworks et stockage |
 | WireGuard, Caddy | Réutilisé | Tunnel chiffré entre les machines, HTTPS |
-| VMHub Server (API, inventaire, supervision, PR, orchestrateur CI) | Développé | Plateforme centrale |
+| VMHub Server (API, inventaire, supervision et alertes, administration, MFA) | Développé | Plateforme centrale |
 | VMHub Agent (API Agent, enrôlement, mTLS, remontée d'état) | Développé | Pilotage de chaque hyperviseur |
-| Moteur de versions (commits, branches, checkout, gc) | Développé | Cœur du versioning |
+| Moteur de versions (commits à froid et à chaud, branches, tags, checkout, fsck) | Développé | Cœur du versioning |
 | Format de dépôt `.vmgit/` (HEAD, refs, commits, objects) | Développé | Modèle de données inspiré de Git |
 | Exécutable `vmgit` et sous-commandes externes `vmgit-*` | Développé | Interface en ligne de commande |
 | Moteur de diff de systèmes de fichiers | Développé | Comparaison du contenu des VM |
 | Gestion des VM, modèles, stockage, réseaux | Développé | Fonctions « à la Proxmox » |
-| Remotes (push / pull / clone / fork) | Développé | Multi-hyperviseur |
-| Pull requests, CI, chaos, bisect, hooks | Développé | Collaboration et qualité |
-| Rewind, VM éphémères | Développé | Fonctionnalités avancées |
-| Interface web | Développé | Tableau de bord, console, graphe, PR |
+| Remotes (push / pull / fork) | Développé | Multi-hyperviseur |
+| Pull requests, CI, chaos, bisect, hooks | Non réalisé (V3) | Collaboration et qualité |
+| Rewind, VM éphémères | Non réalisé (V3) | Fonctionnalités avancées |
+| Interface web | Développé | Tableau de bord, supervision, versions et graphe, stockage, réseaux, modèles, administration |
 | Rôles, verrous, journal d'audit | Développé | Sécurité et traçabilité |
 
 ---
 
 ## 6. Installation et lancement
 
-> *(à venir — les commandes exactes seront fixées avec la première version)*
->
-> L'infrastructure du groupe (serveur Oracle Cloud, `node-01`, `node-02`, WireGuard) est décrite dans **[docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md)**.
+> L'infrastructure du groupe (serveur Oracle Cloud, `node-01` et `node-02` en VM Hyper-V, WireGuard) et son installation pas à pas sont décrites dans **[docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md)**.
 
 ### Installation en une commande (recommandé)
 
@@ -455,7 +462,8 @@ source .venv/bin/activate
 pip install -e ".[agent]"
 
 vmgit --help                                    # la commande est disponible partout
-vmhub-agent enroll --server https://<serveur> --token <jeton à usage unique>
+vmhub-agent enroll --server https://<serveur> --token <jeton à usage unique> --name node-01 --address 10.10.0.11:8443
+sudo -u vmhub vmhub-agent template-fetch ubuntu-24.04   # modèle de VM, empreinte vérifiée
 ```
 
 ### Pour développer (macOS ou Linux, sans KVM)
@@ -484,13 +492,13 @@ vmhub-server run
 
 ### Configuration
 
-Les fichiers de configuration se trouvent dans `config/*.example.toml`, à copier sans le suffixe `.example` (ignorés par Git). **Aucun mot de passe, jeton, certificat ou clé n'est versionné** : les secrets sont lus depuis des variables d'environnement ou des fichiers hors du dépôt.
+Le Server se configure avec `/etc/vmhub/server.env` (modèle : [deploy/server.env.example](deploy/server.env.example) ; aucun secret dedans). L'Agent garde sa configuration dans `/var/lib/vmhub-agent/agent.json`, écrit à l'enrôlement, avec sa clé et son certificat dans `/var/lib/vmhub-agent/pki/`. **Aucun mot de passe, jeton, certificat ou clé n'est versionné** : tout est généré sur chaque machine.
 
 ---
 
 ## 7. Utilisation
 
-### Aide de la CLI *(cible)*
+### Aide de la CLI
 
 ```
 $ vmgit --help
@@ -512,14 +520,14 @@ Collaboration
    remote      Gère les nœuds distants
    push        Envoie une branche vers un autre nœud
    pull        Récupère une branche depuis un autre nœud
-   clone       Copie une VM versionnée depuis un autre nœud
+   clone       Copie une VM versionnée depuis un autre nœud      (non réalisé)
    fork        Crée un clone instantané d'une VM
 
 Qualité et temps
-   ci          Lance les tests de la VM
-   bisect      Trouve le commit qui a cassé la CI
-   rewind      Revient à un instant passé
-   run         Lance une VM éphémère depuis un commit
+   ci          Lance les tests de la VM                          (non réalisé, V3)
+   bisect      Trouve le commit qui a cassé la CI                (non réalisé, V3)
+   rewind      Revient à un instant passé                        (non réalisé, V3)
+   run         Lance une VM éphémère depuis un commit            (non réalisé, V3)
 ```
 
 ### Essayer sans KVM (macOS ou Linux)
@@ -545,23 +553,29 @@ vmgit fsck                                              # vérifie disques et br
 cat .vmgit/logs/audit.jsonl                             # journal : réussites et refus
 ```
 
-Sur un nœud KVM, la même chose fonctionne avec une vraie VM libvirt (`--hypervisor libvirt`, le défaut) : `init` récupère le disque de la VM, et `checkout` modifie sa définition libvirt. La VM doit être arrêtée (le commit à chaud arrive avec l'issue #10).
+Sur un nœud KVM, la même chose fonctionne avec une vraie VM libvirt (`--hypervisor libvirt`, le défaut) : `init` récupère le disque de la VM, et `checkout` modifie sa définition libvirt. `checkout` demande une VM arrêtée ; `commit --live` enregistre une VM en marche.
 
 ### Interface web et API (en place)
 
 Après connexion (mot de passe + MFA), l'onglet **Versions** d'une VM affiche le **vrai dépôt `.vmgit/`** : historique de toutes les branches avec le graphe, tags, chaîne de disques qcow2 réelle de chaque commit (avec la taille de chaque couche), et le journal d'audit de la VM. Les boutons **Commit**, **Checkout**, **Nouvelle branche** et **Poser un tag** appellent l'API ; avec l'hyperviseur simulé, **Simuler une écriture** écrit 1 Mo dans le disque, comme le ferait la VM.
 
+Routes d'une VM, sous `/api/nodes/{nœud}/vms/{vm}` (abrégé `…`) :
+
 | Route | Rôle minimum | Effet |
 |---|---|---|
-| `GET /api/vms` | Lecteur | VM versionnées du nœud et leur état |
-| `GET /api/vms/{vm}` | Lecteur | Historique, branches, tags, changements non commités |
-| `GET /api/vms/{vm}/commits/{id}/layers` | Lecteur | Chaîne qcow2 du commit et taille de chaque couche |
-| `GET /api/vms/{vm}/audit` | Lecteur | Journal d'audit de la VM |
-| `POST /api/vms/{vm}/commit` | Développeur | Commit (VM arrêtée) |
-| `POST /api/vms/{vm}/checkout` | Développeur (Admin avec `force`) | Checkout ; refusé (409) s'il y a des changements non commités |
-| `POST /api/vms/{vm}/branches` · `DELETE …/branches/{nom}` | Développeur · Admin | Créer · supprimer une branche |
-| `POST /api/vms/{vm}/tags` | Développeur | Poser un tag |
-| `POST /api/vms/{vm}/simulate-write` | Développeur | Hyperviseur simulé uniquement |
+| `GET /api/vms` | Lecteur | VM versionnées de tous les nœuds et leur état ; nœud injoignable signalé |
+| `GET …` | Lecteur | Historique, branches, tags, changements non commités |
+| `GET …/commits/{id}/layers` | Lecteur | Chaîne qcow2 du commit et taille de chaque couche |
+| `GET …/diff?rev_from=…&rev_to=…` | Lecteur | Fichiers ajoutés / modifiés / supprimés dans la VM (libguestfs, sur le nœud) |
+| `GET …/audit` | Lecteur | Journal d'audit de la VM |
+| `POST …/start` · `POST …/stop` | Développeur | Démarrer · arrêter (propre, ou `force`) |
+| `POST …/commit` | Développeur | Commit (à chaud avec `live`) |
+| `POST …/checkout` | Développeur (Admin avec `force`) | Checkout ; refusé (409) s'il y a des changements non commités |
+| `POST …/branches` · `DELETE …/branches/{nom}` | Développeur · Admin | Créer · supprimer une branche |
+| `POST …/tags` | Développeur | Poser un tag |
+| `POST …/fork` | Développeur | Copie instantanée sur le même nœud |
+| `POST …/push` | Développeur (Admin avec `force`) | Envoie une branche vers un autre nœud (seules les couches manquantes) |
+| `POST …/simulate-write` | Développeur | Hyperviseur simulé uniquement |
 
 Chaque refus de droits est journalisé dans l'audit du Server ; chaque opération sur une VM, réussie ou refusée, dans l'audit de la VM.
 
@@ -593,7 +607,8 @@ Les clés SSH installées dans chaque VM sont celles du fichier `/var/lib/vmhub-
 | `POST /api/nodes/{nœud}/vms` | Admin | Crée une VM depuis un modèle, versionnée, éventuellement démarrée |
 | `DELETE /api/nodes/{nœud}/vms/{vm}` | Admin | Supprime la VM et tout son historique (disques de chaque commit) ; refusé si elle tourne, sauf avec `force` |
 
-Les erreurs sont claires et rien n'est laissé à moitié : nom déjà pris, modèle absent du nœud, réseau inconnu ou arrêté, ressources hors limites, clé SSH invalide. En cas d'échec, la définition libvirt et le disque temporaire sont retirés. Chaque création et suppression est journalisée dans l'audit du Server, et la création aussi dans l'audit de la VM. 
+Les erreurs sont claires et rien n'est laissé à moitié : nom déjà pris, modèle absent du nœud, réseau inconnu ou arrêté, ressources hors limites, clé SSH invalide. En cas d'échec, la définition libvirt et le disque temporaire sont retirés. Chaque création et suppression est journalisée dans l'audit du Server, et la création aussi dans l'audit de la VM.
+
 **Supervision (en place)** : chaque Agent remonte les mesures de son nœud (CPU, mémoire, disque, débit réseau, charge, durée de fonctionnement, lus dans `/proc`) et de ses VM (état, vCPU, mémoire, CPU, adresse IP, trafic réseau, lus dans libvirt). Le tableau de bord et la page de chaque nœud se mettent à jour **toutes les 10 secondes**, avec un graphique du CPU et de la mémoire. Le Server garde un **historique court en mémoire** (60 relevés, soit 10 minutes) et écrit une **alerte dans son journal d'audit** quand un nœud devient injoignable puis revient (`alerte.noeud`), ou quand le disque d'un nœud dépasse 90 % puis repasse sous 85 % (`alerte.disque`), une seule fois par changement d'état.
 
 | Route | Rôle minimum | Effet |
@@ -610,9 +625,11 @@ La console noVNC reste simulée dans l'interface.
 
 | Rôle | Droits |
 |---|---|
-| **Lecteur** | Consultation du tableau de bord, `log`, `diff` |
-| **Développeur** | + démarrer / arrêter ses VM, console, `commit`, `branch`, `checkout`, `fork`, ouverture de PR |
-| **Admin** | + créer / supprimer des VM, stockage, réseaux, enrôlement des nœuds, validation de PR sur `main`, `gc`, `push --force` |
+| **Lecteur** | Consultation : tableau de bord, supervision, versions, `diff`, journaux des VM, stockage, réseaux, modèles |
+| **Développeur** | + démarrer / arrêter les VM, `commit`, `branch`, `tag`, `checkout`, `fork`, `push` |
+| **Admin** | + créer / supprimer des VM, créer des pools et des réseaux, démarrer / arrêter un réseau, supprimer une branche, `checkout --force`, `push --force`, comptes, sessions, enrôlement et retrait des nœuds |
+
+Les rôles sont vérifiés par le Server à chaque appel ; chaque refus est journalisé avec le compte et l'adresse IP.
 
 ### Connexion et double authentification (en place)
 
@@ -639,11 +656,13 @@ Garde-fous : un admin ne peut ni se désactiver, ni se retirer le rôle admin, n
 
 ### Opérations sensibles
 
-- **Confirmation explicite** pour les opérations destructrices (suppression de VM ou de branche, `gc`, `checkout --force`).
+- **Confirmation explicite** pour les opérations destructrices : suppression d'une VM (il faut taper son nom), `checkout --force` (réservé aux admins).
 - **Refus du `checkout`** si la VM contient des changements non commités, comme Git (`--force` requis).
 - **Verrou par VM** : deux opérations ne peuvent pas modifier la même VM en même temps.
-- **Vérification de l'intégrité** des chaînes qcow2 (`qemu-img check`) avant chaque opération.
+- **Vérification de l'intégrité** des disques qcow2 (`qemu-img check`) à chaque import ou réception de disque, et à la demande avec `vmgit fsck`.
 - Ouverture des disques **en lecture seule** pour le diff.
+- **Modèles de VM vérifiés** : une image n'est acceptée que si son empreinte correspond à celle publiée par l'éditeur.
+- **Rien à moitié** : si la création d'une VM échoue, sa définition libvirt et son disque temporaire sont retirés.
 
 ### Sécurité réseau
 
@@ -678,32 +697,50 @@ git log --all -p | grep -nE 'BEGIN [A-Z ]*PRIVATE KEY|PrivateKey *= *[A-Za-z0-9+
 
 Chaque action est enregistrée au format JSON Lines : qui, quoi, quand, sur quel nœud et quelle VM, avec quel résultat.
 
-Des **extraits réels** du journal du Server et du journal d'une VM sont dans [docs/examples/](docs/examples/README.md) (adresses IP anonymisées). Exemple *(illustratif)* :
+Des **extraits réels** du journal du Server et du journal d'une VM sont dans [docs/examples/](docs/examples/README.md) (adresses IP anonymisées). Lignes réelles du 12 décembre (format exact, IP anonymisées) :
 
 ```json
-{"ts":"2026-12-01T10:42:13Z","user":"alice","role":"developer","action":"checkout","node":"node-01","vm":"debian-lab","from":"main","to":"test-nginx","result":"success","duration_ms":1420}
-{"ts":"2026-12-01T10:44:02Z","user":"alice","role":"developer","action":"checkout","node":"node-01","vm":"debian-lab","from":"test-nginx","to":"main","result":"refused","reason":"uncommitted_changes"}
-{"ts":"2026-12-01T10:45:30Z","user":"bob","role":"reader","action":"vm_delete","node":"node-01","vm":"debian-lab","result":"denied","reason":"insufficient_role"}
-{"ts":"2026-12-01T10:47:51Z","user":"system","action":"node_status","node":"node-02","result":"unreachable","reason":"agent_timeout"}
+{"ts":"2026-12-12T14:54:54Z","user":"bastien","action":"vm.suppression","result":"ok","ip":"203.0.113.10","node":"srv-oracle","target":"vmhub-demo"}
+{"ts":"2026-12-12T12:14:32Z","user":"admin-cli","action":"agent.jeton","result":"ok","target":"node-01"}
+{"ts":"2026-12-12T12:14:33Z","user":null,"action":"agent.enrolement","result":"ok","ip":"203.0.113.20","node":"node-01","address":"10.10.0.11:8443"}
 ```
+
+Les refus ont la même forme, avec `"result":"refusé"` et la raison (`"reason":"rôle dev insuffisant (minimum : admin)"`) ; les alertes de supervision sont écrites sous les actions `alerte.noeud` et `alerte.disque`.
 
 ---
 
 ## 9. Tests
 
-> *(à venir)*
+**183 tests** (`pytest`), lancés par la CI GitHub Actions à chaque pull request :
 
-- **Tests unitaires** (`pytest`) : logique de commits / branches avec libvirt simulé, API Server avec Agent simulé.
-- **Tests d'intégration** : scénarios complets sur une vraie petite VM (Alpine, 512 Mo) sur `node-01`.
-- **Tests d'erreurs** : chaîne qcow2 corrompue, checkout refusé, droits insuffisants, Agent injoignable, jeton d'enrôlement réutilisé.
+| Job CI | Contenu |
+|---|---|
+| Lint (`ruff`) | Style et erreurs courantes |
+| Tests (Python 3.11, 3.12, 3.13) | Tous les tests sans KVM (174) : dépôt `.vmgit/`, chaînes qcow2 réelles avec l'hyperviseur simulé, CLI, Server (connexion, MFA, rôles, administration), API, Agent en **TLS mutuel réel** (enrôlement, refus), push / pull / fork entre deux Agents, stockage, réseaux, création de VM, supervision et alertes |
+| Intégration libvirt (vraie VM KVM) | Tests avec un vrai libvirt et libguestfs sur le runner (ignorés ailleurs) : VM démarrée, commit à chaud, fork, diff sur un vrai système de fichiers ext4, réseau et pool réels |
+| Installation d'un nœud | `deploy/install.sh agent` sur une machine neuve, deuxième passage (mise à jour), puis une vraie VM versionnée et démarrée par l'utilisateur `vmhub` |
+
+| Fichier | Ce qu'il vérifie |
+|---|---|
+| `test_repository.py`, `test_versioned_vm.py`, `test_graph.py`, `test_cli.py` | Cœur du versioning : commits, branches, tags, checkout, refus, références corrompues, `fsck`, graphe, CLI |
+| `test_server.py`, `test_admin.py`, `test_api.py` | Connexion, TOTP, codes de secours, blocages, CSRF, comptes et sessions, rôles de l'API, journal |
+| `test_agent.py`, `test_transfer.py` | Enrôlement, TLS mutuel, jeton à usage unique, nœud injoignable, push complet et incrémental, fork |
+| `test_resources.py`, `test_provision.py`, `test_monitoring.py` | Stockage, réseaux, modèles (empreinte refusée), création et suppression de VM, supervision et alertes |
+| `test_libvirt.py`, `test_diff.py`, `test_resources_libvirt.py` | Vrai libvirt et vrai système de fichiers (job dédié) |
+
+**Tests d'erreurs** : référence corrompue dans `.vmgit/`, chaîne qcow2 invalide, checkout refusé avec changements non commités, droits insuffisants (journalisés), Agent injoignable, jeton d'enrôlement réutilisé, client sans certificat, modèle dont l'empreinte ne correspond pas, sous-réseau qui chevauche un réseau existant, création de VM qui échoue sans rien laisser.
+
+En plus de la CI, chaque fonctionnalité a été essayée sur `node-01` et `node-02` avant d'être déployée (voir les pull requests).
 
 ---
 
 ## 10. Limites connues
 
-- **Pas de `merge` de branches** : fusionner deux systèmes de fichiers de façon fiable est un problème quasi insoluble. `cherry-pick` de fichiers est proposé à la place.
-- Les **longues chaînes de commits** dégradent les performances disque (d'où `gc`).
-- La **sauvegarde de la RAM** occupe autant d'espace que la mémoire de la VM.
+- **Pas de `merge` de branches** : fusionner deux systèmes de fichiers de façon fiable est un problème quasi insoluble (`cherry-pick` de fichiers était prévu à la place, en V3).
+- Les **longues chaînes de commits** dégradent les performances disque ; `gc`, qui les fusionnerait, n'est pas réalisé.
+- **Non réalisés** : console noVNC, `clone`, vignettes de commit, et tout le niveau V3 (pull requests, CI de VM, tests de chaos, `bisect`, hooks, `--with-ram`, rewind, `stash`, `cherry-pick`, `gc`, VM éphémères).
+- **Pas de suivi de progression** des opérations longues (push d'une grosse VM, création) : l'interface attend la fin de l'appel.
+- Une VM poussée sur un autre nœud reçoit une nouvelle adresse MAC ; si son système lie le réseau à la MAC (cas des images cloud par défaut), elle n'obtient pas d'adresse IP ([#63](https://github.com/Zeykouille/VMHub/issues/63)). Les VM créées depuis un modèle VMHub ne sont pas concernées.
 - Première version limitée à **un disque par VM**, au format qcow2.
 - Le diff ne prend en charge que les systèmes de fichiers lisibles par libguestfs.
 - **`node-01` et `node-02` sont deux VM Hyper-V du même PC**, avec KVM imbriqué : les performances sont inférieures à du KVM natif, et les deux nœuds tombent si le PC est éteint. C'est suffisant pour démontrer le multi-hyperviseur, pas pour de la haute disponibilité.
@@ -721,22 +758,25 @@ Planning détaillé : **[docs/ROADMAP.md](docs/ROADMAP.md)**. Suivi des tâches 
 
 | Jalon | Dates | Contenu |
 |---|---|---|
-| **M0 — Mise en place** | 30 nov. → 1er déc. | `node-01` (Ubuntu + KVM), serveur Oracle, WireGuard, squelette du projet, CI |
+| **M0 — Mise en place** | 30 nov. → 1er déc. | `node-01` (VM Hyper-V + KVM imbriqué, en place le 12 déc.), serveur Oracle, WireGuard, squelette du projet, CI |
 | **V1 — Socle** | 2 → 6 déc. | `init`, `commit`, `branch`, `checkout`, `log`, `diff`, `tag`, rôles, audit, CLI |
 | **V2 — Plateforme** | 7 → 10 déc. | Server + Agent, enrôlement, tableau de bord, cycle de vie des VM, modèles, console, stockage, réseaux, supervision, `node-02`, graphe des versions, `push` / `pull` / `clone` / `fork` |
 | **Gel des fonctionnalités** | 11 déc. | Corrections, documentation et vidéo uniquement |
 | **Rendu final** | 11 → 13 déc. | README, bilan IA, vidéo |
 | **V3 — Bonus** | si avance | Pull requests, CI de VM, `bisect`, `--with-ram` et rewind, hooks, chaos, `stash`, `cherry-pick`, `gc`, VM éphémères |
 
-### Scénario de démonstration prévu
+**Bilan au rendu :** M0, V1 et V2 sont réalisés, sauf la console noVNC, `clone` et les vignettes de commit. V3 n'a pas été commencé. `node-01` a pris du retard (le PC est resté sous Windows) : il a été monté le 12 décembre en VM Hyper-V, avec `node-02` à côté.
 
-1. Tableau de bord : deux nœuds, `node-02` ayant été créé par VMHub lui-même.
-2. Création d'une VM de TP depuis un modèle, console dans le navigateur.
-3. Un étudiant la **forke**, la casse sur une branche, et `diff` montre les dégâts.
-4. `checkout main` : la VM est réparée en quelques secondes, le graphe et le chrono le montrent.
-5. **Erreur volontaire** : un `checkout` avec des changements non commités est refusé et journalisé ; un utilisateur « lecteur » qui tente de supprimer une VM est refusé.
-6. **Push** de la branche de `node-01` vers `node-02`, et la VM démarre sur `node-02`.
-7. *(si V3 réalisée)* pull request validée, CI verte, `bisect` qui trouve le commit coupable.
+### Scénario de démonstration
+
+Le déroulé minuté de la vidéo est dans **[docs/VIDEO.md](docs/VIDEO.md)** :
+
+1. Tableau de bord : deux nœuds en ligne, supervision en direct.
+2. Création d'une VM depuis un modèle Ubuntu, versionnée dès sa création, en une dizaine de secondes.
+3. On la casse sur une branche, et `diff` montre les dégâts fichier par fichier.
+4. `checkout main` : la VM est réparée en une fraction de seconde, le graphe et le chrono le montrent.
+5. **Erreur volontaire** : un `checkout` avec des changements non commités est refusé et journalisé ; un compte Lecteur qui tente une action d'admin est refusé, avec une ligne dans le journal.
+6. **Push** de la branche de `node-01` vers `node-02` (seules les couches manquantes partent), et la VM démarre sur `node-02`.
 
 ---
 
