@@ -20,12 +20,14 @@ agent = [
     "uvicorn>=0.29",
     "httpx>=0.27",
     "cryptography>=42",
+    "websockets>=13",  # console des VM (WebSocket)
 ]
 server = [
     "fastapi>=0.110",
     "uvicorn>=0.29",
     "httpx>=0.27",
     "cryptography>=42",
+    "websockets>=13",  # console des VM (WebSocket)
     "jinja2>=3.1",
     "python-multipart>=0.0.9",
     "pyotp>=2.9",
@@ -46,7 +48,7 @@ vmhub-server = "vmhub.server:main"
 include = ["vmhub*"]
 
 [tool.setuptools.package-data]
-"vmhub.server" = ["templates/*.html", "static/*"]
+"vmhub.server" = ["templates/*.html", "static/*.html", "static/novnc/**/*"]
 
 [tool.ruff]
 line-length = 120
