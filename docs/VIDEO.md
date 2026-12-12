@@ -4,7 +4,7 @@
 
 Les rôles ci-dessous reprennent la répartition du README (section 12) : **M1** cœur vmgit, **M2** Agent et gestion, **M3** infrastructure et CI, **M4** Server et interface web. Remplacer par les prénoms.
 
-> **Règle d'or : on ne montre que ce qui marche vraiment.** Console noVNC, supervision, modèles de VM, pull requests et CI de VM ne sont pas réalisés : on les cite dans les limites, on ne les montre pas.
+> **Règle d'or : on ne montre que ce qui marche vraiment.** Console noVNC, `clone`, vignettes de commit, pull requests et CI de VM ne sont pas réalisés : on les cite dans les limites, on ne les montre pas. La supervision, les modèles de VM, le stockage et les réseaux sont réels : on peut les montrer.
 
 ---
 
@@ -15,7 +15,8 @@ Les rôles ci-dessous reprennent la répartition du README (section 12) : **M1**
 | ☐ | Le PC est allumé, `node-01` et `node-02` sont démarrés dans Hyper-V |
 | ☐ | Tunnel WireGuard actif : `wg show` sur le serveur montre les deux nœuds avec un *handshake* récent |
 | ☐ | Interface en ligne en HTTPS, les deux nœuds sont **en ligne** dans Administration → Nœuds |
-| ☐ | Une VM de démo propre (Alpine) sur `node-01`, avec un `main` contenant au moins 2 commits, **éteinte** |
+| ☐ | Une VM de démo propre sur `node-01`, créée depuis le modèle **Ubuntu 24.04** (bouton « Nouvelle VM »), avec un `main` contenant au moins 2 commits, **éteinte** |
+| ☐ | Mémoire libre sur le PC : `node-01` (6 Go) et `node-02` (4 Go) démarrés, VM de démo à 1 Go |
 | ☐ | Rien de la VM de démo sur `node-02` (pour montrer le push) |
 | ☐ | Tag **`demo-propre`** posé sur le dépôt Git (`git tag demo-propre && git push origin demo-propre`) |
 | ☐ | Trois comptes prêts : un **admin**, un **développeur**, un **lecteur**, avec le TOTP sur un téléphone à l'écran |
@@ -36,13 +37,13 @@ Remise à zéro entre deux prises : `vmgit checkout main --force` sur la VM de d
 | 2 | 1:00 – 2:30 | M3 | Schéma de déploiement (README, section 3) | **Architecture** : serveur Oracle public (Caddy + VMHub Server, sans KVM) ; PC sous Hyper-V avec `node-01` et `node-02` en KVM imbriqué ; tunnel WireGuard ouvert depuis le PC ; Server ↔ Agents en TLS mutuel. Rien n'est exposé côté PC. |
 | 3 | 2:30 – 3:15 | M4 | Schéma logique | Un seul cœur, la bibliothèque `vmhub` : l'Agent l'expose, `vmgit` l'appelle en local. Ce qui est réutilisé (libvirt, qemu-img, libguestfs) et ce qui est développé. Montrer la légende « pointillés = non réalisé ». |
 | 4 | 3:15 – 4:00 | Chacun, 10 s | Tableau « Équipe » | **Répartition des tâches** : chacun dit son module en une phrase. Montrer le tableau GitHub Projects et quelques PR fusionnées. |
-| 5 | 4:00 – 5:00 | M4 | Navigateur | **Connexion** du compte développeur : mot de passe puis code TOTP. Tableau de bord : deux nœuds en ligne. Administration → Nœuds : empreinte du certificat de chaque Agent. |
-| 6 | 5:00 – 6:30 | M1 | Onglet Versions + terminal `node-01` | **Versioning** : `vmgit log --graph`, créer la branche `test-casse`, faire basculer la VM dessus, la « casser » (suppression d'un fichier de configuration, ou bouton d'écriture simulée), commit. Le graphe se met à jour dans l'interface. |
+| 5 | 4:00 – 5:00 | M4 | Navigateur | **Connexion** du compte admin : mot de passe puis code TOTP. Tableau de bord : deux nœuds en ligne, **supervision en direct** (CPU, RAM, disque, graphique sur la page d'un nœud). **Nouvelle VM** depuis le modèle Ubuntu : prête et versionnée en une dizaine de secondes. Administration → Nœuds : empreinte du certificat de chaque Agent. |
+| 6 | 5:00 – 6:30 | M1 | Onglet Versions + terminal `node-01` | **Versioning** : `vmgit log --graph`, créer la branche `test-casse`, faire basculer la VM dessus, la démarrer et la « casser » en SSH (suppression d'un fichier de configuration), l'arrêter, commit. Le graphe se met à jour dans l'interface. |
 | 7 | 6:30 – 7:30 | M1 | Onglet Versions | **Diff** entre `main` et `test-casse` : fichiers ajoutés / modifiés / supprimés lus dans le disque avec libguestfs, diff texte du fichier de configuration. Puis `checkout main` : la VM est réparée, le **chrono** affiche la durée. |
 | 8 | 7:30 – 9:00 | M2 + M4 | Navigateur + terminal | **Erreur volontaire 1** : modifier la VM sans commit, puis `checkout main` → **refusé** (« la VM a des changements non commités »). Montrer la ligne `refusé` dans le journal d'audit de la VM. **Erreur volontaire 2** : se connecter en **lecteur** et tenter de supprimer une branche → **refusé** (« rôle insuffisant »), ligne visible dans Administration → Journal d'audit avec l'IP et le compte. Conclure : l'erreur est détectée, expliquée à l'utilisateur et tracée. |
-| 9 | 9:00 – 10:30 | M2 | Navigateur + `node-02` | **Multi-hyperviseur** : **push** de `main` de `node-01` vers `node-02` (seules les couches qcow2 manquantes partent), démarrage de la VM sur `node-02`. **Fork** instantané d'une VM (*linked clone*). Stockage et réseaux : liste des pools et réseaux des deux nœuds, création d'un réseau NAT. |
+| 9 | 9:00 – 10:30 | M2 | Navigateur + `node-02` | **Multi-hyperviseur** : **push** de `main` de `node-01` vers `node-02` (seules les couches qcow2 manquantes partent), démarrage de la VM sur `node-02`. **Fork** instantané d'une VM (*linked clone*). Stockage et réseaux : liste des pools et réseaux des deux nœuds, création d'un réseau NAT (journalisée). |
 | 10 | 10:30 – 11:30 | M3 | Terminal + GitHub Actions | **Tests** : `pytest` (nombre de tests, durée), la CI GitHub verte avec le test libvirt réel. Montrer un test d'erreur (référence corrompue dans `.vmgit/` détectée — `test_reference_corrompue` ; jeton d'enrôlement à usage unique — `test_jeton_usage_unique_et_lie_au_noeud`). Résultat du scan des secrets (README, section 8). |
-| 11 | 11:30 – 13:00 | Chacun, ~20 s | README, section 10 | **Difficultés et limites** : pas de KVM chez Oracle (d'où l'architecture Server / Agents) ; KVM imbriqué dans Hyper-V ; dates du diff à la nanoseconde (#65) ; VM poussée qui perd son réseau (#63). Ce qui n'est pas fait : console, supervision, modèles, PR et CI de VM, pas de `merge`. Dire honnêtement ce qui manque. |
+| 11 | 11:30 – 13:00 | Chacun, ~20 s | README, section 10 | **Difficultés et limites** : pas de KVM chez Oracle (d'où l'architecture Server / Agents) ; KVM imbriqué dans Hyper-V ; dates du diff à la nanoseconde (#65) ; VM poussée qui perd son réseau (#63, réglé pour les VM créées depuis un modèle) ; libguestfs bloqué par l'isolation systemd de l'Agent (#71). Ce qui n'est pas fait : console noVNC, `clone`, vignettes, PR et CI de VM, pas de `merge`. Dire honnêtement ce qui manque. |
 | 12 | 13:00 – 14:30 | Chacun, ~20 s | README, section 13 + `docs/journal-ia.md` | **IA** : outils et modèles utilisés par chacun, à quoi ils ont servi, agents et sous-agents, tokens, **dépenses réelles et estimées**, total du groupe. Un exemple où l'IA s'est trompée et comment on l'a repéré. |
 | 13 | 14:30 – 15:00 | M1 | Tableau de bord | Conclusion en une phrase, lien du dépôt. |
 

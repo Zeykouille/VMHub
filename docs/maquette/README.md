@@ -1,21 +1,25 @@
-# Maquette de l'interface web
+# Interface web
 
-Maquette cliquable de l'interface de VMHub Server, réalisée avant le développement pour valider la disposition et le style. **Les données sont simulées dans le navigateur** : aucune VM réelle n'est touchée, et la page se remet à zéro quand on la recharge.
+L'interface de VMHub Server est née comme une **maquette cliquable**, réalisée avant le développement pour valider la disposition et le style. Elle est devenue la vraie interface : **une fois connecté au Server, elle affiche et pilote les vrais nœuds** (versions, push, fork, stockage, réseaux, modèles, création et suppression de VM, supervision, administration). Seuls la console noVNC et les écrans des fonctionnalités non réalisées (vignettes, pull requests, CI) gardent des données simulées.
+
+Ouverte **seule**, sans Server (fichier local), elle fonctionne entièrement en mode maquette : données simulées dans le navigateur, remises à zéro au rechargement.
 
 - **En ligne :** https://vmhub.145-241-168-34.sslip.io — derrière la **vraie connexion de VMHub Server** (mot de passe + double authentification).
-- **Fichier :** `vmhub/server/static/maquette.html` (un seul fichier, aucune dépendance). Il s'ouvre aussi directement dans un navigateur : un faux écran de connexion permet alors de choisir le rôle simulé.
+- **Fichier :** `vmhub/server/static/maquette.html` (un seul fichier, aucune dépendance). Ouvert directement dans un navigateur, un faux écran de connexion permet de choisir le rôle simulé.
 
 ## Ce qu'elle montre
 
 | Zone | Contenu |
 |---|---|
-| Arborescence | Datacenter, `node-01` et ses VM (dont `node-02`), `node-02` et ses VM, Stockage, Réseaux, Modèles de VM |
-| Page d'un nœud | Résumé (CPU, RAM, disque), Machines virtuelles, Stockage, Réseaux |
+| Arborescence | Datacenter, chaque nœud et ses VM, Stockage, Réseaux, Modèles de VM, Administration |
+| Page d'un nœud | Résumé (CPU, RAM, disque, graphiques en direct, machine, réseau), Machines virtuelles, Stockage, Réseaux |
 | Page d'une VM | Actions (démarrer, arrêter, fork, push, commit, supprimer) et onglets Résumé, Console, **Versions**, **Branches**, Matériel, Journal |
 | Versions | Liste des commits avec graphe des branches, vignettes, statut de CI ; diff des fichiers de la VM ; **chaîne de disques qcow2** du commit |
 | Journal d'audit | Chaque action, réussie ou refusée, avec l'utilisateur, la cible et la durée |
 
-## Scénario de l'erreur volontaire
+## Scénario de l'erreur volontaire (mode maquette)
+
+Sur le vrai Server, le même scénario se joue avec une vraie VM (voir [docs/VIDEO.md](../VIDEO.md)).
 
 1. Se connecter avec le rôle **Développeur**.
 2. VM `debian-lab`, onglet Versions : la VM a des changements non commités.
@@ -31,4 +35,4 @@ Thème sombre uniquement, inspiré de GitHub (structure, composants, page des co
 
 ## Déploiement
 
-La maquette est servie par VMHub Server, après connexion. Le déploiement est décrit dans [docs/INFRASTRUCTURE.md](../INFRASTRUCTURE.md), section « Déploiement de VMHub Server ».
+L'interface est servie par VMHub Server, après connexion. Le déploiement est décrit dans [docs/INFRASTRUCTURE.md](../INFRASTRUCTURE.md), section « Déploiement de VMHub Server ».
