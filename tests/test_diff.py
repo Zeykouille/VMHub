@@ -109,3 +109,17 @@ def test_diff_sans_detail(vmv):
     edit(vmv.active_disk(), changes)
     nginx = by_path(vmv.diff(with_patch=False))["/etc/nginx/nginx.conf"]
     assert nginx.patch == [] and nginx.added_lines is None
+
+
+def test_diff_meme_taille_meme_seconde(vmv):
+    """Réécriture de même taille dans la même seconde : seule la date à la nanoseconde la révèle."""
+
+    def same_second(g):
+        st = g.statns("/etc/nginx/nginx.conf")
+        g.write("/etc/nginx/nginx.conf", NGINX.replace("listen 80;", "listen 81;").encode())
+        nsec = st["st_mtime_nsec"] + 1 if st["st_mtime_nsec"] < 999_999_999 else st["st_mtime_nsec"] - 1
+        g.utimens("/etc/nginx/nginx.conf", st["st_atime_sec"], st["st_atime_nsec"], st["st_mtime_sec"], nsec)
+
+    edit(vmv.active_disk(), same_second)
+    nginx = by_path(vmv.diff())["/etc/nginx/nginx.conf"]
+    assert nginx.kind == "modifié" and "+        listen 81;" in nginx.patch
