@@ -8,7 +8,7 @@
 >
 > VMHub est une petite plateforme de virtualisation multi-hyperviseurs, dans l'esprit de Proxmox, avec une fonctionnalité que Proxmox n'a pas : **la gestion de versions des machines virtuelles façon Git**. `commit`, `branch`, `checkout`, `diff`, `push`/`pull` entre hyperviseurs, `fork`, pull requests, CI et retour dans le temps.
 
-> **Statut au rendu (13 décembre 2026) :** V1 (versioning) et V2 (plateforme) fonctionnent sur deux vrais hyperviseurs, `node-01` et `node-02`, pilotés depuis le serveur public. Ne sont **pas réalisés** : `clone`, les vignettes de commit, et tout le niveau V3 (pull requests, CI de VM, `bisect`, `--with-ram`, rewind…). Les tableaux de la section 2 indiquent l'état de chaque fonctionnalité (✅ fait, ❌ non fait), et la section 10 liste les limites.
+> **Statut au rendu (13 décembre 2026) :** V1 (versioning) et V2 (plateforme) fonctionnent sur deux vrais hyperviseurs, `node-01` et `node-02`, pilotés depuis le serveur public. Ne sont **pas réalisés** : les vignettes de commit, et tout le niveau V3 (pull requests, CI de VM, `bisect`, `--with-ram`, rewind…). Les tableaux de la section 2 indiquent l'état de chaque fonctionnalité (✅ fait, ❌ non fait), et la section 10 liste les limites.
 
 **Documents du projet :**
 [Méthode de travail](CONTRIBUTING.md) ·
@@ -114,7 +114,7 @@ Les fonctionnalités sont organisées en **trois niveaux**. Un niveau n'est comm
 |---|---|---|---|
 | `remote add` | Déclare un autre nœud comme remote | V2 | ✅ |
 | `push` / `pull` | Envoie / récupère une branche (uniquement les couches manquantes) ; dans l'interface, « Push » vers un autre nœud | V2 | ✅ |
-| `clone` | Copie complète d'une VM versionnée depuis un autre nœud (le `push` d'une branche vers un nœud où la VM n'existe pas la crée déjà) | V2 | ❌ |
+| `clone` | Copie complète d'une VM versionnée (toutes ses branches et ses tags) vers un nœud où elle n'existe pas : `vmgit clone <dépôt> [dossier]`, `POST …/clone`, bouton « Cloner » | V2 | ✅ |
 | `fork` | Clone instantané (*linked clone* qcow2) quasi gratuit en espace disque | V2 | ✅ |
 
 ### Module 4 — Pull requests de VM
@@ -384,7 +384,7 @@ vmgit diff main test-nginx
 
 - **`push` / `pull`** : comme Git, seuls les commits absents de la destination voyagent, chacun avec son disque figé (une couche qcow2). À l'arrivée, l'en-tête de chaque couche est rattaché aux objets du nœud de destination, le disque est vérifié (`qemu-img check`), puis la branche avance. Si la VM n'existe pas sur la destination, elle y est **créée** à partir de la définition d'origine, avec un nouvel UUID mais les **mêmes adresses MAC** : c'est une migration, et l'invité garde ainsi son réseau même si sa configuration est liée à la MAC (cas des images cloud). Un `fork`, lui, crée une seconde VM sur le même nœud : ses adresses MAC sont renouvelées, comme toute MAC déjà prise sur le nœud de destination.
 - **Refus** : branche qui a divergé sur la destination (sauf `--force`, réservé aux admins dans l'API), VM en marche ou changements non commités sur la destination.
-- Entre hyperviseurs, c'est le **Server qui relaie les couches** d'un Agent à l'autre à travers WireGuard (`POST …/push`) : les Agents n'ont pas besoin de se faire confiance entre eux. En ligne de commande, `vmgit remote add` / `push` / `pull` fonctionnent avec le dossier de dépôts d'un autre nœud.
+- Entre hyperviseurs, c'est le **Server qui relaie les couches** d'un Agent à l'autre à travers WireGuard (`POST …/push`) : les Agents n'ont pas besoin de se faire confiance entre eux. En ligne de commande, `vmgit remote add` / `push` / `pull` fonctionnent avec le dossier de dépôts d'un autre nœud. `clone` (`vmgit clone`, `POST …/clone`) copie d'un coup toutes les branches et les tags d'une VM vers un nœud où elle n'existe pas : chaque couche ne voyage qu'une fois, et la branche courante de la source devient celle de la copie.
 - **`fork`** : copie instantanée d'une VM sur le même nœud. Les disques figés sont **partagés par liens physiques** (aucune copie) ; la nouvelle VM a son propre disque de travail et sa propre définition, puis évolue séparément. Limite : un fork dépend des disques figés de sa VM d'origine, comme un *linked clone*.
 - Validé de bout en bout : deux Agents en TLS mutuel (push complet, push incrémental, fork) et fork sur une vraie VM libvirt dans la CI.
 
@@ -521,7 +521,7 @@ Collaboration
    remote      Gère les nœuds distants
    push        Envoie une branche vers un autre nœud
    pull        Récupère une branche depuis un autre nœud
-   clone       Copie une VM versionnée depuis un autre nœud      (non réalisé)
+   clone       Copie une VM versionnée (branches et tags)
    fork        Crée un clone instantané d'une VM
 
 Qualité et temps
@@ -578,6 +578,7 @@ Routes d'une VM, sous `/api/nodes/{nœud}/vms/{vm}` (abrégé `…`) :
 | `POST …/tags` | Développeur | Poser un tag |
 | `POST …/fork` | Développeur | Copie instantanée sur le même nœud |
 | `POST …/push` | Développeur (Admin avec `force`) | Envoie une branche vers un autre nœud (seules les couches manquantes) |
+| `POST …/clone` | Développeur | Copie toute la VM (branches, tags) sur un autre nœud où elle n'existe pas |
 | `POST …/simulate-write` | Développeur | Hyperviseur simulé uniquement |
 
 Chaque refus de droits est journalisé dans l'audit du Server ; chaque opération sur une VM, réussie ou refusée, dans l'audit de la VM.
@@ -749,7 +750,7 @@ En plus de la CI, chaque fonctionnalité a été essayée sur `node-01` et `node
 
 - **Pas de `merge` de branches** : fusionner deux systèmes de fichiers de façon fiable est un problème quasi insoluble (`cherry-pick` de fichiers était prévu à la place, en V3).
 - Les **longues chaînes de commits** dégradent les performances disque ; `gc`, qui les fusionnerait, n'est pas réalisé.
-- **Non réalisés** : `clone`, vignettes de commit, et tout le niveau V3 (pull requests, CI de VM, tests de chaos, `bisect`, hooks, `--with-ram`, rewind, `stash`, `cherry-pick`, `gc`, VM éphémères).
+- **Non réalisés** : vignettes de commit, et tout le niveau V3 (pull requests, CI de VM, tests de chaos, `bisect`, hooks, `--with-ram`, rewind, `stash`, `cherry-pick`, `gc`, VM éphémères).
 - **Pas de suivi de progression** des opérations longues (push d'une grosse VM, création) : l'interface attend la fin de l'appel.
 - Première version limitée à **un disque par VM**, au format qcow2.
 - Le diff ne prend en charge que les systèmes de fichiers lisibles par libguestfs.
@@ -775,7 +776,7 @@ Planning détaillé : **[docs/ROADMAP.md](docs/ROADMAP.md)**. Suivi des tâches 
 | **Rendu final** | 11 → 13 déc. | README, bilan IA, vidéo |
 | **V3 — Bonus** | si avance | Pull requests, CI de VM, `bisect`, `--with-ram` et rewind, hooks, chaos, `stash`, `cherry-pick`, `gc`, VM éphémères |
 
-**Bilan au rendu :** M0, V1 et V2 sont réalisés, sauf `clone` et les vignettes de commit. V3 n'a pas été commencé. `node-01` a pris du retard (le PC est resté sous Windows) : il a été monté le 12 décembre en VM Hyper-V, avec `node-02` à côté.
+**Bilan au rendu :** M0, V1 et V2 sont réalisés, sauf les vignettes de commit. V3 n'a pas été commencé. `node-01` a pris du retard (le PC est resté sous Windows) : il a été monté le 12 décembre en VM Hyper-V, avec `node-02` à côté.
 
 ### Scénario de démonstration
 

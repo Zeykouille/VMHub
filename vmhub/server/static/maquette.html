@@ -468,7 +468,7 @@ function viewVM(name, cur) {
   <div class="sub">${v.node} · ${v.os} · ${v.ip}</div>
   <div class="toolbar">
     <div class="btn-group"><button class="btn" data-act="start" ${v.status === "on" ? "disabled" : ""}>${ic("play")}Démarrer</button><button class="btn" data-act="stop" ${v.status === "off" ? "disabled" : ""}>${ic("stop")}Arrêter</button><button class="btn" data-act="reboot" ${v.status === "off" ? "disabled" : ""}>${ic("reboot")}Redémarrer</button></div>
-    <button class="btn" data-act="fork">${ic("fork")}Fork</button><button class="btn" data-act="push">${ic("upload")}Push</button>
+    <button class="btn" data-act="fork">${ic("fork")}Fork</button><button class="btn" data-act="push">${ic("upload")}Push</button><button class="btn" data-act="clone" title="Copie toute la VM (branches et tags) sur un autre nœud">${ic("upload")}Cloner</button>
     ${v.real && v.hypervisor === "simulation" ? `<button class="btn" data-act="simwrite" title="Écrit 1 Mo dans le disque, comme le ferait la VM">${ic("pulse")}Simuler une écriture</button>` : ""}
     <button class="btn primary" data-act="commit">${ic("commit")}Commit</button>
     <div class="spacer"></div><button class="btn danger" data-act="delete">${ic("trash")}Supprimer</button>
@@ -862,6 +862,21 @@ async function realAct(a, v, el) {
       try { const r = await api("POST", `${url}/password`, { password, user }); await done(`mot de passe de ${r.account}`, `Mot de passe défini pour le compte « ${r.account} ». Démarrez la VM et connectez-vous par la console.`); }
       catch (e) { fail("mot de passe", e); }
     };
+  } else if (a === "clone") {
+    const others = Object.keys(state.nodes).filter((n) => state.nodes[n].real && n !== v.node);
+    if (!others.length) return toast("Aucun autre nœud réel : enrôlez un deuxième hyperviseur (Administration → Nœuds).", true);
+    dialog(`Cloner ${esc(name)} sur un autre nœud`, `<div class="field"><label>Destination</label><select id="m-d">${others.map((n) => `<option>${esc(n)}</option>`).join("")}</select></div>
+      <p class="muted" style="margin:0;font-size:12px">Toute la VM est copiée : branches, tags et disques de chaque commit. La destination ne doit pas déjà avoir une VM de ce nom (sinon, utilisez Push).</p>`,
+      `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Cloner</button>`);
+    $("#m-ok").onclick = async () => {
+      const dest = $("#m-d").value; closeDialog(); toast(`Clonage de ${name} vers ${dest}…`);
+      try {
+        const res = await api("POST", `${url}/clone`, { destination: dest });
+        await refreshReal(name, dest);
+        log(v.node, name, `clone → ${dest}`, "OK", (res.duration_ms / 1000).toFixed(2).replace(".", ",") + " s");
+        toast(`${name} clonée sur ${dest} : ${res.branches.length} branche(s), ${res.tags.length} tag(s), ${res.layers_sent} couche(s) (${(res.bytes_sent / 1e6).toFixed(1).replace(".", ",")} Mo).`); render();
+      } catch (e) { fail(`clone → ${dest}`, e); }
+    };
   } else if (a === "delete") {
     dialog(`Supprimer ${esc(name)} ?`, `<p>La VM est retirée de <b>${esc(v.node)}</b> avec <b>tout son historique</b> : branches, tags et disques de chaque commit. C'est définitif.</p>
       ${v.status === "on" ? '<p class="muted">Elle est en marche : elle sera coupée immédiatement.</p>' : ""}
@@ -1032,8 +1047,8 @@ async function adminAct(a, el) {
 // ------------------------------------------------------------------ actions
 function act(a, el) {
   const s = state.sel, v = s.type === "vm" ? vm(s.name) : null, node = v ? v.node : s.name || "—", target = v ? v.name : node;
-  const label = { start: "démarrer", stop: "arrêter", reboot: "redémarrer", commit: "commit", fork: "fork", delete: "supprimer la VM", create: "créer une VM", pool: "créer un pool", net: "créer un réseau", nettoggle: "démarrer / arrêter un réseau", branch: "créer une branche", checkout: "checkout", push: "push", tag: "poser un tag", enroll: "ajouter un nœud" }[a] || a;
-  const permKey = { push: "fork", tag: "branch", nettoggle: "net", enroll: "create" }[a] || a;
+  const label = { start: "démarrer", stop: "arrêter", reboot: "redémarrer", commit: "commit", fork: "fork", delete: "supprimer la VM", create: "créer une VM", pool: "créer un pool", net: "créer un réseau", nettoggle: "démarrer / arrêter un réseau", branch: "créer une branche", checkout: "checkout", push: "push", clone: "cloner", tag: "poser un tag", enroll: "ajouter un nœud" }[a] || a;
+  const permKey = { push: "fork", clone: "fork", tag: "branch", nettoggle: "net", enroll: "create" }[a] || a;
   if (a.startsWith("adm-")) return adminAct(a, el);
   if (a === "menu") { state.menu = !state.menu; render(); return; }
   state.menu = false;
@@ -1080,6 +1095,9 @@ function act(a, el) {
   } else if (a === "fork") {
     const n = v.name + "-fork-" + Math.floor(Math.random() * 90 + 10);
     state.vms.push({ ...v, name: n, status: "off", dirty: false }); log(node, n, `fork de ${v.name}`, "OK", "0,9 s"); toast(`${n} créée — clone instantané, 0 octet copié.`); render();
+  } else if (a === "clone") {
+    const dest = v.node === "node-01" ? "node-02" : "node-01";
+    log(node, target, `clone → ${dest}`, "OK", "21,3 s"); toast(`${v.name} clonée sur ${dest} : 2 branches, 1 tag, 4 couches (1,9 Go).`);
   } else if (a === "push") {
     const dest = v.node === "node-01" ? "node-02" : "node-01";
     log(node, target, `push ${(state.repo[v.name] || { head: "main" }).head} → ${dest}`, "OK", "14,6 s"); toast(`Branche envoyée vers ${dest} : 2 couches transférées (1,3 Go).`);
