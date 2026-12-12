@@ -60,7 +60,7 @@ flowchart TB
 | Serveur Oracle : SSH par clé uniquement, root interdit, `MaxAuthTries 3` | Fait (30 nov.) |
 | Serveur Oracle : fail2ban sur SSH (5 essais en 10 min → banni 1 h) | Fait (30 nov.) |
 | Serveur Oracle : mises à jour de sécurité automatiques | Fait (déjà actif) |
-| Serveur Oracle : Caddy (HTTPS) | Installé. Il sert déjà d'autres sites : le site VMHub sera ajouté comme un bloc séparé, sans toucher aux autres. |
+| Serveur Oracle : Caddy (HTTPS) | Fait : VMHub est un bloc séparé ([deploy/Caddyfile.example](../deploy/Caddyfile.example)), les autres sites du serveur ne sont pas touchés |
 | Serveur Oracle : hub WireGuard `wg0` (10.10.0.1, port 51820/udp), routage limité à wg0 ↔ wg0 | Fait (30 nov.) ; pairs `node-01` et `node-02` déclarés le 12 déc. |
 | Serveur Oracle : port 51820/udp ouvert dans `iptables` (règles sauvegardées) | Fait (30 nov.) |
 | Serveur Oracle : port 51820/udp ouvert dans la **Security List Oracle** | Fait (30 nov.), vérifié : des paquets de test arrivent jusqu'au pare-feu de la VM |
@@ -70,8 +70,14 @@ flowchart TB
 | `node-01` : VM Hyper-V, Ubuntu 24.04, SSH par clé uniquement, KVM imbriqué (`kvm-ok`) | Fait (12 déc.) |
 | `node-01` : WireGuard `10.10.0.11` (environ 7 ms jusqu'au hub) | Fait (12 déc.) |
 | `node-01` : **VMHub Agent** enrôlé et actif, appel Server → Agent en TLS mutuel vérifié | Fait (12 déc.) |
-| `node-01` : VM de démo `demo-web` (Ubuntu minimal + nginx) versionnée avec vmgit, visible depuis le Server | Fait (12 déc.) |
+| `node-01` : VM de démo `demo-web` (Ubuntu minimal + nginx) versionnée avec vmgit, visible depuis le Server | Fait (12 déc.) ; supprimée après les essais |
 | `node-02` : VM Hyper-V installée sans console (image cloud + cloud-init), WireGuard `10.10.0.12`, **Agent** enrôlé et actif | Fait (12 déc.) |
+| Push d'une VM de `node-01` vers `node-02` à travers le Server, puis démarrage sur `node-02` | Vérifié (12 déc.) |
+| Stockage et réseaux libvirt des deux nœuds dans l'interface ; pool `images` sur chaque nœud | Fait (12 déc.) |
+| Modèle `ubuntu-24.04` (empreinte vérifiée) et clé SSH de l'administrateur dans `authorized_keys`, sur chaque nœud | Fait (12 déc.) |
+| Création de VM depuis un modèle à travers l'Agent (environ 5 s sur `node-02`), SSH avec la clé, suppression | Vérifié (12 déc.) |
+| Supervision des deux nœuds (CPU, RAM, disque, réseau, VM) et alertes dans le journal du Server | Fait (12 déc.) |
+| Nœud de démonstration `srv-oracle` (hyperviseur simulé sur le serveur) | Retiré (12 déc.) : remplacé par les vrais nœuds |
 
 Les clés privées WireGuard sont générées **sur chaque machine** et n'en sortent jamais. La clé publique du serveur s'obtient avec `sudo cat /etc/wireguard/server.pub` sur le serveur.
 
@@ -100,9 +106,9 @@ ssh b1 'sudo bash /tmp/vmhub-install/deploy/install.sh server --wheel /tmp/vmhub
 
 Par précaution, sauvegarder la base avant : `ssh b1 'sudo -u vmhub cp -p /var/lib/vmhub/vmhub.sqlite /var/lib/vmhub/vmhub.sqlite.$(date +%F)'`.
 
-### VM de démonstration
+### Nœud de démonstration du serveur (retiré)
 
-En attendant les Agents des hyperviseurs, le Server lit les dépôts `.vmgit/` de `/var/lib/vmhub/repos` (nœud `srv-oracle`, hyperviseur simulé, vrais disques qcow2 ; nécessite `qemu-utils`). La VM `vmhub-demo` a été créée avec [deploy/demo-repo.sh](../deploy/demo-repo.sh) :
+Avant l'arrivée des Agents, le Server affichait les dépôts `.vmgit/` de `/var/lib/vmhub/repos` comme un nœud `srv-oracle` (hyperviseur simulé, vrais disques qcow2), avec une VM `vmhub-demo` créée par [deploy/demo-repo.sh](../deploy/demo-repo.sh). Sa VM a été supprimée le 12 décembre : un nœud local sans VM n'apparaît plus dans l'interface. Pour le recréer (développement, démonstration sans hyperviseur) :
 
 ```bash
 ssh b1 'cd /tmp && sudo -u vmhub env VMGIT=/opt/vmhub/venv/bin/vmgit /opt/vmhub/demo-repo.sh /var/lib/vmhub/repos'
@@ -244,7 +250,10 @@ L'adresse donnée par le « Default Switch » **change à chaque redémarrage de
 | `install.sh` échoue avec `set: pipefail: invalid option name` | Dépôt copié depuis Windows avec `core.autocrlf=true` : scripts en CRLF | `.gitattributes` impose `eol=lf` ; pour une copie, `git -c core.autocrlf=false archive` |
 | VM poussée sur un autre nœud : elle démarre mais n'obtient pas d'adresse IP | À l'import, VMHub donne une nouvelle adresse MAC à la VM (pas de doublon sur le réseau), alors que le netplan écrit par cloud-init est lié à l'ancienne MAC | Dans l'invité : `network: {config: disabled}` pour cloud-init et un netplan qui reconnaît l'interface par son nom (`match: {name: "en*"}`), puis commit |
 
-### VM de démo sur `node-01`
+### VM de démo des essais (12 déc.)
+
+Depuis l'interface, une VM se crée maintenant **depuis un modèle** (bouton « Nouvelle VM ») : copie, cloud-init et `vmgit init` sont automatiques. La méthode manuelle ci-dessous a servi pour la première VM, avant cette fonctionnalité.
+
 
 `demo-web` : image cloud minimal d'Ubuntu 24.04 (empreinte vérifiée), 1 vCPU, 1 Go, 10 Go, nginx installé par cloud-init. Une fois arrêtée et le seed retiré, elle est versionnée par l'Agent :
 
@@ -372,4 +381,4 @@ Tout le reste est refusé. Les Agents n'écoutent **que** sur leur adresse WireG
 
 - `node-01` et `node-02` sont des VM Hyper-V : remise à zéro avec un point de contrôle Hyper-V.
 - Les VM de démo sont versionnées avec un tag `demo-propre` posé avant chaque tournage.
-- La base SQLite du Server est sauvegardée chaque nuit (copie chiffrée hors du dépôt).
+- La base SQLite du Server est copiée **avant chaque mise à jour** (`vmhub.sqlite.<date>`, dans `/var/lib/vmhub`). Il n'y a pas de sauvegarde automatique planifiée ni de copie hors du serveur.

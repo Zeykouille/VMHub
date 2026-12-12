@@ -44,7 +44,7 @@ gantt
 | WireGuard entre le serveur, `node-01` et les membres | Membre infra |
 | Squelette Python, commande `vmgit --help` | Membre cœur |
 | CI GitHub Actions (lint + tests unitaires) | Membre Server |
-| Image de VM de test Alpine | Membre Agent |
+| Image de VM de test (finalement : modèles Ubuntu 24.04 et Debian 12, images cloud officielles) | Membre Agent |
 
 **Démo de fin de jalon (mardi soir) :** chaque membre se connecte à `node-01` via WireGuard et lance `vmgit --help`.
 
@@ -77,13 +77,22 @@ Dans cet ordre :
 
 1. **Server + Agent** : API Agent, enrôlement par jeton, mTLS, API REST du Server, authentification
 2. **Gestion** : tableau de bord des nœuds, cycle de vie des VM, modèles de VM, console (noVNC), stockage et réseaux (version simple), supervision
-3. **`node-02`** créé par VMHub sur `node-01`, puis enrôlé
+3. **`node-02`** créé par VMHub sur `node-01`, puis enrôlé *(finalement : seconde VM Hyper-V à côté de `node-01`, voir INFRASTRUCTURE.md)*
 4. **Versioning dans l'interface** : graphe en direct, vignettes, chrono
 5. **Multi-hyperviseur** : `remote`, `push`, `pull`, `clone`, `fork` entre `node-01` et `node-02`
 
 **Démo de fin de jalon (jeudi 10 au soir) :** tableau de bord avec deux nœuds, VM créée depuis un modèle, fork, commit, graphe dans l'interface, push vers `node-02` et démarrage de la VM sur `node-02`.
 
 ---
+
+## Bilan au rendu (12 décembre)
+
+| Jalon | Réalisé | Non réalisé |
+|---|---|---|
+| **M0** | Serveur Oracle sécurisé, Caddy, WireGuard, squelette, CI ; `node-01` et `node-02` en VM Hyper-V (le 12 déc., le PC étant resté sous Windows) | Accès des membres par WireGuard (pairs `10.10.0.21` à `.24`) |
+| **V1** | `init`, `commit` (à froid et à chaud), `branch`, `checkout`, `log --graph`, `tag`, `diff`, `fsck`, rôles, audit, verrou par VM, CLI | — |
+| **V2** | Server + Agents (enrôlement, mTLS), API, authentification MFA, administration, tableau de bord et supervision, cycle de vie des VM, modèles, stockage, réseaux, graphe et chrono dans l'interface, `remote`, `push`, `pull`, `fork` | Console noVNC, `clone`, vignettes de commit |
+| **V3** | — | Tout (pas commencé) |
 
 ## V3 — Bonus *(seulement si V2 est terminée avant le jeudi 10)*
 
