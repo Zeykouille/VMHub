@@ -8,7 +8,7 @@ import pytest
 from vmhub import disks
 from vmhub.errors import InvalidRefNameError, OperationRefusedError
 from vmhub.nodes import LocalNode
-from vmhub.transfer import transfer
+from vmhub.transfer import clone, transfer
 from vmhub.versioned_vm import VersionedVM
 
 pytestmark = pytest.mark.skipif(not shutil.which("qemu-io"), reason="qemu-img et qemu-io sont nécessaires")
@@ -196,3 +196,27 @@ def test_reception_garde_la_mac_fork_non(nodes, tmp_path, monkeypatch):
     transfer(a, b, "web", "main", "alice", tmp_dir=tmp_path)
     a.fork("web", "web-copie", "main", "alice")
     assert calls == [("web", True), ("web-copie", False)]
+
+
+# --------------------------------------------------------------------------- clone (#26)
+
+
+def test_clone_copie_branches_et_tags(nodes, tmp_path):
+    a, b, src = nodes
+    src.repo.create_tag("v1", "HEAD")
+    src.create_branch("test", "alice")
+    src.checkout("test", "alice")
+    write(src.active_disk(), 0x44, 3 << 20)
+    src.commit("essai", "alice")
+
+    r = clone(a, b, "web", "bob", tmp_dir=tmp_path)
+    assert r["branch"] == "test" and r["branches"] == ["test", "main"] and r["tags"] == ["v1"]
+    assert r["layers_sent"] == 4  # chaque couche ne voyage qu'une fois
+    dst = b.vm("web")
+    assert dst.repo.branches() == src.repo.branches() and dst.repo.tags() == src.repo.tags()
+    assert dst.repo.current_branch() == "test" and dst.hv.exists("web")
+    assert contains(dst.active_disk(), 0x44, 3 << 20)
+    assert dst.fsck() == []
+
+    with pytest.raises(OperationRefusedError, match="existe déjà"):
+        clone(a, b, "web", "bob", tmp_dir=tmp_path)
