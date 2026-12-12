@@ -30,6 +30,7 @@ from ..console import (
     first_done,
 )
 from ..errors import OperationRefusedError, RefNotFoundError, VMHubError, http_status
+from ..passwords import hash_password
 from ..pki import CertificateAuthority, fingerprint
 from ..transfer import transfer
 from . import security as sec
@@ -91,7 +92,13 @@ class CreateVmIn(BaseModel):
     disk_gb: int = 10
     network: str = "default"
     ssh_key: str | None = None
+    password: str | None = None  # haché ici : seul le haché part vers le nœud
     start: bool = False
+
+
+class PasswordIn(BaseModel):
+    password: str
+    user: str | None = None
 
 
 class EnrollIn(BaseModel):
@@ -396,10 +403,11 @@ def install_api(
     @app.post("/api/nodes/{node}/vms")
     def create_vm(request: Request, node: str, body: CreateVmIn):
         """Crée une VM depuis un modèle, versionnée dès sa création (vmgit init)."""
-        options = body.model_dump(exclude={"name", "template"})
+        options = body.model_dump(exclude={"name", "template", "password"})
 
         def do(n):
-            return n.create_vm(body.name, body.template, s_user(request), **options)
+            password_hash = hash_password(body.password) if body.password else None
+            return n.create_vm(body.name, body.template, s_user(request), password_hash=password_hash, **options)
 
         return admin_action(
             request,
@@ -412,7 +420,23 @@ def install_api(
             memory_mb=body.memory_mb,
             disk_gb=body.disk_gb,
             network=body.network,
+            password=bool(body.password) or None,
         )
+
+    @app.post(base + "/password")
+    def set_password(request: Request, node: str, vm: str, body: PasswordIn):
+        """Mot de passe d'un compte de la VM, pour se connecter par la console (VM arrêtée)."""
+        s, err = auth(request, "dev", "vm.mot-de-passe", vm, node)
+        if err:
+            return err
+        ip = client_ip(request)
+        try:
+            result = node_of(node).set_password(vm, hash_password(body.password), s["username"], user=body.user)
+        except VMHubError as exc:
+            audit.write("vm.mot-de-passe", "erreur", user=s["username"], ip=ip, node=node, vm=vm, error=exc.message)
+            return _error(http_status(exc), exc.code, exc.message)
+        audit.write("vm.mot-de-passe", "ok", user=s["username"], ip=ip, node=node, vm=vm, account=result.get("account"))
+        return result
 
     @app.delete(base)
     def delete_vm(request: Request, node: str, vm: str, force: bool = False):
