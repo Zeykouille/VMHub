@@ -14,7 +14,7 @@ import secrets
 
 from .errors import InvalidRefNameError
 
-MIN_LENGTH, MAX_LENGTH = 8, 128
+MAX_LENGTH = 128  # pas de longueur minimale : au choix de l'utilisateur
 ITOA64 = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 SHA512_HASH = re.compile(r"^\$6\$[./A-Za-z0-9]{1,16}\$[./A-Za-z0-9]{86}$")
 ACCOUNT = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
@@ -27,8 +27,10 @@ _ORDER = [
 
 
 def check_password(password: str) -> None:
-    if not MIN_LENGTH <= len(password) <= MAX_LENGTH:
-        raise InvalidRefNameError(f"le mot de passe de la VM doit faire de {MIN_LENGTH} à {MAX_LENGTH} caractères")
+    if not password:
+        raise InvalidRefNameError("le mot de passe de la VM ne peut pas être vide")
+    if len(password) > MAX_LENGTH:
+        raise InvalidRefNameError(f"le mot de passe de la VM ne doit pas dépasser {MAX_LENGTH} caractères")
     if any(ord(c) < 32 or ord(c) == 127 for c in password):
         raise InvalidRefNameError("le mot de passe de la VM ne doit pas contenir de caractère de contrôle")
 
