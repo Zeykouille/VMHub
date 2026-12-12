@@ -12,11 +12,19 @@ Le PC (32 Go) **garde Windows 11 Professionnel**. Ubuntu n'est donc pas install�
 ## Fait
 
 - [x] Windows 11 Pro, **Hyper-V déjà activé**
-- [x] ISO officielle téléchargée depuis releases.ubuntu.com : `ubuntu-24.04.4-live-server-amd64.iso` (empreinte SHA256 pas encore vérifiée)
+- [x] ISO officielle téléchargée depuis releases.ubuntu.com : `ubuntu-24.04.4-live-server-amd64.iso`, empreinte SHA256 vérifiée
+- [x] Utilisateur ajouté au groupe « Administrateurs Hyper-V »
+- [x] VM `node-01` créée dans `F:\Hyper-V` (SSD NVMe ; C: manque de place) : génération 2, Secure Boot avec le modèle « Microsoft UEFI CA », 4 vCPU, 16 Go fixes, VHDX dynamique de 150 Go, « Default Switch », virtualisation imbriquée et usurpation MAC activées, points de contrôle automatiques désactivés
+- [x] Ubuntu Server 24.04.4 installé : utilisateur `bastien`, volume racine étendu à 145 Go (l'installateur n'en prend que la moitié), SSH par clé seule (`/etc/ssh/sshd_config.d/10-cle-seule.conf`), `linux-cloud-tools-virtual`
+- [x] `/dev/kvm` présent (`kvm-ok`), `sudo deploy/install.sh agent` passé : libvirt actif, compte `vmhub` dans `kvm` et `libvirt`, agent installé mais pas encore enrôlé
+- IP via le « Default Switch » : `172.29.230.189` le 12 déc. 2026, elle **change à chaque redémarrage de Windows** ; à défaut de KVP, la retrouver avec `Get-NetNeighbor -LinkLayerAddress 00-15-5D-38-01-00`
+- Piège : avec `core.autocrlf=true`, une copie du dépôt faite depuis Windows (`git archive`, zip…) donne des scripts en CRLF (`set: pipefail: invalid option name`). Corrigé par `.gitattributes` (`eol=lf`)
 
 ## Reste à faire, une étape à la fois
 
 L'utilisateur préfère avancer **petit à petit** : une étape, on vérifie, puis la suivante.
+
+Étapes 1 à 6 faites (voir ci-dessus). Prochaine : 7.
 
 1. Vérifier l'empreinte de l'ISO (`Get-FileHash`, à comparer avec `SHA256SUMS`) et l'espace disque (`Get-PSDrive C`, environ 150 Go souhaités).
 2. Ajouter l'utilisateur au groupe « Administrateurs Hyper-V » (PowerShell administrateur, puis se déconnecter et se reconnecter), pour gérer les VM sans droits administrateur.
