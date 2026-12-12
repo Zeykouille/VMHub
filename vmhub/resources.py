@@ -167,6 +167,8 @@ class LibvirtResources:  # pragma: no cover - testé dans le job CI « libvirt �
         except ImportError as exc:
             raise ResourceError("libvirt-python est introuvable : installez le paquet python3-libvirt.") from exc
         self._lv = libvirt
+        # libvirt affiche lui-même chaque erreur sur la sortie d'erreur ; on les traduit nous-mêmes
+        libvirt.registerErrorHandler(lambda *_: None, None)
         try:
             self._conn = libvirt.open(uri)
         except libvirt.libvirtError as exc:

@@ -132,6 +132,8 @@ class LibvirtHypervisor:
         except ImportError as exc:  # pragma: no cover - dépend du système
             raise HypervisorError("libvirt-python est introuvable : installez le paquet python3-libvirt.") from exc
         self._libvirt = libvirt
+        # libvirt affiche lui-même chaque erreur sur la sortie d'erreur ; on les traduit nous-mêmes
+        libvirt.registerErrorHandler(lambda *_: None, None)
         try:
             self._conn = libvirt.open(uri)
         except libvirt.libvirtError as exc:  # pragma: no cover
