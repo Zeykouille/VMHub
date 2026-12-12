@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Console — VMHub</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #c9d1d9; font-family: -apple-system, "Segoe UI", sans-serif; font-size: 13px; }
+  body { display: flex; flex-direction: column; }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: #0d1117; border-bottom: 1px solid #30363d; }
+  .bar b { font-size: 14px; }
+  .status { color: #8b949e; }
+  .spacer { flex: 1; }
+  button { background: #21262d; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; padding: 4px 10px; font: inherit; font-weight: 600; cursor: pointer; }
+  button:hover { background: #30363d; }
+  #screen { flex: 1; min-height: 0; overflow: hidden; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <b id="title">Console</b><span class="status" id="status">Connexion…</span>
+  <div class="spacer"></div>
+  <button id="cad">Ctrl+Alt+Suppr</button>
+  <button id="fs">Plein écran</button>
+  <button id="reco">Reconnecter</button>
+</div>
+<div id="screen"></div>
+<script type="module">
+  const [, , node, vm] = location.pathname.split("/").map(decodeURIComponent);
+  const $ = (s) => document.querySelector(s);
+  const status = (t) => { $("#status").textContent = t; };
+  document.title = `${vm} — Console VMHub`;
+  $("#title").textContent = `${vm} (${node})`;
+  const { default: RFB } = await import("/static/novnc/core/rfb.js");
+  const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/nodes/${encodeURIComponent(node)}/vms/${encodeURIComponent(vm)}/console`;
+  let rfb = null;
+  function connect() {
+    if (rfb) { try { rfb.disconnect(); } catch (e) { /* déjà fermée */ } }
+    $("#screen").replaceChildren();
+    status("Connexion…");
+    const r = new RFB($("#screen"), url, { wsProtocols: ["binary"] });
+    r.scaleViewport = true; r.background = "#000";
+    r.addEventListener("connect", () => { status("connecté"); r.focus(); });
+    r.addEventListener("disconnect", (e) => {
+      status(e.detail.clean ? "console fermée" : "connexion impossible ou perdue : VM arrêtée, rôle insuffisant ou nœud injoignable");
+      if (rfb === r) rfb = null;
+    });
+    rfb = r;
+  }
+  $("#cad").onclick = () => rfb && rfb.sendCtrlAltDel();
+  $("#reco").onclick = connect;
+  $("#fs").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  connect();
+</script>
+</body>
+</html>
