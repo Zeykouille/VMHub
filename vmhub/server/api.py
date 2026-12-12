@@ -9,12 +9,14 @@ journalisées dans l'audit de la VM avec le nom de l'utilisateur.
 from __future__ import annotations
 
 import asyncio
+import json
 import re
+import threading
 from collections.abc import Callable
 from pathlib import Path
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 from websockets.asyncio.client import connect as ws_connect
 from websockets.exceptions import WebSocketException
@@ -101,6 +103,65 @@ class EnrollIn(BaseModel):
     csr: str
 
 
+VM_PATH = re.compile(r"^/api/nodes/([^/]+)/vms(?:/([^/]+))?(?:/(.*))?$")
+HEARTBEAT = 15.0  # secondes : garde la connexion ouverte à travers les proxys
+
+
+class EventBus:
+    """Diffuse les changements de VM aux navigateurs abonnés (graphe des branches en direct, #21).
+
+    Les routes de l'API tournent dans des threads : la publication passe par la boucle de chaque abonné.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._subscribers: set[tuple[asyncio.AbstractEventLoop, asyncio.Queue]] = set()
+
+    def subscribe(self) -> tuple[asyncio.AbstractEventLoop, asyncio.Queue]:
+        sub = (asyncio.get_running_loop(), asyncio.Queue(maxsize=100))
+        with self._lock:
+            self._subscribers.add(sub)
+        return sub
+
+    def unsubscribe(self, sub) -> None:
+        with self._lock:
+            self._subscribers.discard(sub)
+
+    def publish(self, event: dict) -> None:
+        with self._lock:
+            subs = list(self._subscribers)
+        for loop, queue in subs:
+            try:
+                loop.call_soon_threadsafe(_offer, queue, event)
+            except RuntimeError:  # boucle fermée : l'abonné est parti
+                self.unsubscribe((loop, queue))
+
+    @property
+    def count(self) -> int:
+        with self._lock:
+            return len(self._subscribers)
+
+
+def _offer(queue: asyncio.Queue, event: dict) -> None:
+    if queue.full():  # navigateur trop lent : on oublie le plus ancien, il rechargera de toute façon
+        queue.get_nowait()
+    queue.put_nowait(event)
+
+
+def vm_event(method: str, path: str, status: int, user: str | None) -> dict | None:
+    """L'événement à diffuser après une requête de l'API, ou None si elle n'a rien changé."""
+    if method not in ("POST", "DELETE") or status >= 400:
+        return None
+    m = VM_PATH.match(path)
+    if not m:
+        return None
+    node, vm, rest = m.groups()
+    action = rest or ("delete" if method == "DELETE" else "create")
+    if action == "console":
+        return None
+    return {"node": node, "vm": vm, "action": action, "user": user}
+
+
 def _error(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
 
@@ -149,6 +210,46 @@ def install_api(
         if found is None:
             raise RefNotFoundError(f"nœud inconnu : « {name} »")
         return found
+
+    # ------------------------------------------------------------------ événements en direct (#21)
+
+    bus = EventBus()
+    app.state.events = bus
+
+    @app.middleware("http")
+    async def publish_changes(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/api/nodes/") and request.method in ("POST", "DELETE"):
+            s = current(request)
+            event = vm_event(request.method, request.url.path, response.status_code, s and s["username"])
+            if event:
+                bus.publish(event)
+        return response
+
+    @app.get("/api/events")
+    async def events(request: Request):
+        """Flux SSE : un message par changement fait à travers le Server (commit, checkout, push…)."""
+        _, err = await asyncio.to_thread(auth, request, "lecteur", "api.events")
+        if err:
+            return err
+        sub = bus.subscribe()
+
+        async def stream():
+            try:
+                yield "retry: 3000\n\n"
+                while not await request.is_disconnected():
+                    try:
+                        event = await asyncio.wait_for(sub[1].get(), timeout=HEARTBEAT)
+                    except TimeoutError:
+                        yield ": rien de nouveau\n\n"
+                        continue
+                    yield f"event: vm\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
+            finally:
+                bus.unsubscribe(sub)
+
+        return StreamingResponse(
+            stream(), media_type="text/event-stream", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
+        )
 
     # ------------------------------------------------------------------ lecture
 

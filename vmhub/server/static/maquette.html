@@ -1207,7 +1207,39 @@ if (window.VMHUB_SESSION) {
   document.querySelector(".Label.maquette").textContent = "VMHub";
   state.tasks = state.tasks.filter((t) => t.user === state.user);  // pas d'entrées fictives en vraie session
   renderTasks();
-  loadReal();
+  loadReal().then(liveEvents);
+}
+
+// ------------------------------------------------------------------ mises à jour en direct (#21)
+const ACTION_LABEL = { commit: "un commit", checkout: "un checkout", branches: "une branche", tags: "un tag", push: "un push", clone: "un clone", fork: "un fork", start: "un démarrage", stop: "un arrêt", create: "une création de VM", delete: "une suppression de VM", "simulate-write": "une écriture" };
+let liveTimer = null, livePending = [];
+function liveEvents() {
+  /* le Server diffuse chaque changement fait par n'importe qui (SSE) : le graphe se met à jour sans recharger */
+  if (!REAL.on || !window.EventSource) return;
+  const es = new EventSource("/api/events");
+  es.addEventListener("vm", (msg) => {
+    const ev = JSON.parse(msg.data);
+    if (ev.user && ev.user === window.VMHUB_SESSION.user) return;  // nos propres actions sont déjà à jour
+    livePending.push(ev);
+    clearTimeout(liveTimer); liveTimer = setTimeout(applyLive, 400);  // plusieurs événements → un seul rechargement
+  });
+}
+async function applyLive() {
+  const events = livePending; livePending = [];
+  try {
+    const d = await api("GET", "/api/vms");
+    const present = new Set(d.vms.map((x) => `${x.node}/${x.name}`));
+    const realNodes = d.nodes.map((n) => n.name);
+    state.vms = state.vms.filter((x) => !x.real || !realNodes.includes(x.node) || present.has(keyOf(x)));
+    if (state.sel.type === "vm" && !vm(state.sel.name)) state.sel = { type: "datacenter" };
+    const touched = new Set(events.map((e) => e.vm));
+    for (const x of d.vms) {
+      const key = `${x.node}/${x.name}`;
+      if (!state.repo[key] || touched.has(x.name)) await refreshReal(x.name, x.node);
+    }
+    for (const e of events) toast(`${e.user || "Quelqu'un"} a fait ${ACTION_LABEL[e.action.split("/")[0]] || e.action} sur ${e.vm || e.node} (${e.node}).`);
+    render();
+  } catch (e) { toast("Mise à jour en direct impossible : " + e.message, true); }
 }
 </script>
 </body>
