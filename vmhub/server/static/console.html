@@ -24,8 +24,7 @@
   <b id="title">Console</b><span class="status" id="status">Connexion…</span>
   <div class="spacer"></div>
   <form id="type" style="display:flex;align-items:center;gap:6px" title="Le texte est tapé tel quel dans la VM, quel que soit votre clavier (AZERTY compris) : pratique pour un mot de passe ou un copier-coller">
-    <input id="text" type="password" placeholder="Texte à taper dans la VM" autocomplete="off">
-    <button type="button" id="show" title="Afficher ou masquer le texte">Afficher</button>
+    <input id="text" type="text" placeholder="Texte à taper dans la VM" autocomplete="off" spellcheck="false">
     <label><input type="checkbox" id="enter" checked>Entrée</label>
     <button type="submit">Taper</button>
   </form>
@@ -67,11 +66,6 @@
       status("connecté");
     } catch (err) { $("#status").classList.add("err"); status(err.message); }
     rfb.focus();
-  };
-  $("#show").onclick = () => {
-    const t = $("#text");
-    t.type = t.type === "password" ? "text" : "password";
-    $("#show").textContent = t.type === "password" ? "Afficher" : "Masquer";
   };
   $("#cad").onclick = () => rfb && rfb.sendCtrlAltDel();
   $("#reco").onclick = connect;
