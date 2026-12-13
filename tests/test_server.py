@@ -99,6 +99,14 @@ def test_page_console_plein_ecran(client, settings):
     activate(client, settings)
     r = client.get("/console/node-01/vm-1")
     assert r.status_code == 200 and "/static/novnc/core/rfb.js" in r.text
+    assert "/static/clavier.js" in r.text and 'id="text"' in r.text
+
+
+def test_module_clavier_de_la_console(client):
+    # module JavaScript de saisie de texte (indépendante du clavier) : servi par le Server, même origine
+    r = client.get("/static/clavier.js")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/javascript")
+    assert "export function typeText" in r.text and "XK_SHIFT_L" in r.text
 
 
 def test_lien_activation_usage_unique(client, settings):

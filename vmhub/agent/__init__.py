@@ -102,7 +102,7 @@ def status() -> None:
 
 @app.command("template-fetch")
 def template_fetch(
-    name: Annotated[str, typer.Argument(help="Modèle du catalogue : ubuntu-24.04, debian-12.")],
+    name: Annotated[str, typer.Argument(help="Modèle du catalogue : ubuntu-24.04, debian-12, debian-13.")],
 ) -> None:
     """Télécharge un modèle officiel, vérifie son empreinte et l'ajoute au catalogue du nœud."""
     from ..errors import VMHubError

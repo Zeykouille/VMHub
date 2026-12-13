@@ -48,7 +48,7 @@ vmhub-server = "vmhub.server:main"
 include = ["vmhub*"]
 
 [tool.setuptools.package-data]
-"vmhub.server" = ["templates/*.html", "static/*.html", "static/novnc/**/*"]
+"vmhub.server" = ["templates/*.html", "static/*.html", "static/*.js", "static/novnc/**/*"]
 
 [tool.ruff]
 line-length = 120
