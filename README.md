@@ -829,7 +829,7 @@ Chaque membre prend la parole dans la vidéo (voir [docs/VIDEO.md](docs/VIDEO.md
 | Membre | Outils et modèles utilisés | Nombre | Rôle de chaque outil | Agents et sous-agents : missions | Nombre d'exécutions | Dépenses réelles | Dépenses estimées |
 |---|---|---|---|---|---|---|---|
 | **Bastien** | Claude Code, modèle Claude Opus 5.5 (abonnement Claude Pro) | 1 outil, 1 modèle | Développement (code et tests), administration des serveurs et des nœuds, déploiement, documentation | Aucun sous-agent lancé (travail direct dans chaque session) | 16 sessions (détail : [docs/journal-ia.md](docs/journal-ia.md)) | 24 € (Claude Pro, 1 mois) | — |
-| **Yanis** | Claude (abonnement Claude Pro) | 1 | non disponible | non disponible | non disponible | 24 € (Claude Pro, 1 mois) | — |
+| **Yanis** | Claude, modèle Claude Opus 5.5 (abonnement Claude Pro) | 1 | Connexion et double authentification, rôles et administration, interface web et console, déploiements et tests de bout en bout, documentation (README, script de la vidéo, bilan IA) | non disponible | une dizaine de sessions | 24 € (Claude Pro, 1 mois) | — |
 | **Alexis** | Claude (abonnement Claude Pro) | 1 | non disponible | non disponible | non disponible | 24 € (Claude Pro, 1 mois) | — |
 | **Eliott** | ChatGPT (abonnement OpenAI) | 1 | non disponible | non disponible | non disponible | 24 € (ChatGPT, 1 mois) | — |
 
