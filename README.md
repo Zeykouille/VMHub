@@ -811,12 +811,12 @@ Le déroulé minuté de la vidéo est dans **[docs/VIDEO.md](docs/VIDEO.md)** :
 
 Le projet a été réalisé par les quatre membres ensemble, en travaillant sur le même poste : cœur `vmgit`, VMHub Server et interface, VMHub Agent, remotes, console, supervision, création de VM, infrastructure, déploiements, documentation et tests. Les commits et les pull requests ont été poussés depuis le compte de Bastien ; chaque commit nomme les autres membres en co-auteurs (lignes `Co-authored-by`), et GitHub les compte dans les contributions de chacun.
 
-| Membre | Compte GitHub | Part plus personnelle |
+| Membre | Compte GitHub | Parties réalisées |
 |---|---|---|
-| **Bastien** | `Zeykouille` | Compte qui pousse les commits et fusionne les pull requests ; infrastructure (serveur Oracle, WireGuard, `node-01` et `node-02`) et déploiements ; tests de bout en bout du 13 décembre. |
-| **Yanis** | `Yns-09` | *(à compléter par Yanis)* |
-| **Alexis** | `AlexisPro91` | *(à compléter par Alexis)* |
-| **Eliott** | `Kenyadu92` | *(à compléter par Eliott)* |
+| **Bastien** | `Zeykouille` | Cœur `vmgit` : dépôt `.vmgit/` et chaînes qcow2, `init`, `commit` (à froid et à chaud), `branch` / `checkout`, `log --graph`, `tag`, `diff`, `fsck` ; tests unitaires et d'API ; feuille de route et tableau GitHub Projects. Compte qui pousse les commits et fusionne les pull requests. |
+| **Yanis** | `Yns-09` | Connexion et double authentification (MFA, codes de secours) ; rôles et page d'administration ; tableau de bord et pages des VM ; onglet « Versions » (graphe en direct, diff, chaîne qcow2, chronomètre du `checkout`) ; console noVNC ; maquette de l'interface ; déploiements et tests de bout en bout du 13 décembre ; modèles d'issues et de PR, `CONTRIBUTING.md` ; README, script de la vidéo, bilan IA. |
+| **Alexis** | `AlexisPro91` | VMHub Agent ; enrôlement des nœuds (jeton à usage unique, certificats mTLS) ; cycle de vie des VM ; modèles de VM et mot de passe des VM ; stockage ; réseaux (IP attribuée selon la MAC) ; supervision ; infrastructure : serveur Oracle, WireGuard, Caddy, `node-01` et `node-02`, script d'installation et services systemd. |
+| **Eliott** | `Kenyadu92` | Remotes : `remote add`, `push` / `pull`, `clone`, `fork` ; API du Server et client vers les Agents ; journal d'audit ; CI GitHub Actions (dont le job avec un vrai libvirt). |
 
 Chaque membre prend la parole dans la vidéo (voir [docs/VIDEO.md](docs/VIDEO.md)).
 
