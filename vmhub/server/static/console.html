@@ -14,12 +14,21 @@
   button { background: #21262d; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; padding: 4px 10px; font: inherit; font-weight: 600; cursor: pointer; }
   button:hover { background: #30363d; }
   #screen { flex: 1; min-height: 0; overflow: hidden; }
+  input[type=password], input[type=text] { background: #010409; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; padding: 4px 8px; font: inherit; width: 220px; }
+  label { display: flex; align-items: center; gap: 4px; color: #8b949e; }
+  .err { color: #f85149; }
 </style>
 </head>
 <body>
 <div class="bar">
   <b id="title">Console</b><span class="status" id="status">Connexion…</span>
   <div class="spacer"></div>
+  <form id="type" style="display:flex;align-items:center;gap:6px" title="Le texte est tapé tel quel dans la VM, quel que soit votre clavier (AZERTY compris) : pratique pour un mot de passe ou un copier-coller">
+    <input id="text" type="password" placeholder="Texte à taper dans la VM" autocomplete="off">
+    <button type="button" id="show" title="Afficher ou masquer le texte">Afficher</button>
+    <label><input type="checkbox" id="enter" checked>Entrée</label>
+    <button type="submit">Taper</button>
+  </form>
   <button id="cad">Ctrl+Alt+Suppr</button>
   <button id="fs">Plein écran</button>
   <button id="reco">Reconnecter</button>
@@ -32,6 +41,7 @@
   document.title = `${vm} — Console VMHub`;
   $("#title").textContent = `${vm} (${node})`;
   const { default: RFB } = await import("/static/novnc/core/rfb.js");
+  const { typeText } = await import("/static/clavier.js");
   const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/nodes/${encodeURIComponent(node)}/vms/${encodeURIComponent(vm)}/console`;
   let rfb = null;
   function connect() {
@@ -47,6 +57,22 @@
     });
     rfb = r;
   }
+  $("#type").onsubmit = (e) => {
+    e.preventDefault();
+    if (!rfb) return;
+    try {
+      typeText(rfb, $("#text").value, $("#enter").checked);
+      $("#text").value = "";
+      $("#status").classList.remove("err");
+      status("connecté");
+    } catch (err) { $("#status").classList.add("err"); status(err.message); }
+    rfb.focus();
+  };
+  $("#show").onclick = () => {
+    const t = $("#text");
+    t.type = t.type === "password" ? "text" : "password";
+    $("#show").textContent = t.type === "password" ? "Afficher" : "Masquer";
+  };
   $("#cad").onclick = () => rfb && rfb.sendCtrlAltDel();
   $("#reco").onclick = connect;
   $("#fs").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
