@@ -723,12 +723,12 @@ Les refus ont la même forme, avec `"result":"refusé"` et la raison (`"reason":
 
 ## 9. Tests
 
-**219 tests** (`pytest`), lancés par la CI GitHub Actions à chaque pull request :
+**238 tests** (`pytest`), lancés par la CI GitHub Actions à chaque pull request :
 
 | Job CI | Contenu |
 |---|---|
 | Lint (`ruff`) | Style et erreurs courantes |
-| Tests (Python 3.11, 3.12, 3.13) | Tous les tests sans KVM (210) : dépôt `.vmgit/`, chaînes qcow2 réelles avec l'hyperviseur simulé, CLI, Server (connexion, MFA, rôles, administration), API, Agent en **TLS mutuel réel** (enrôlement, refus), push / pull / fork entre deux Agents, stockage, réseaux, création de VM, supervision et alertes, console (relais WebSocket de bout en bout à travers un vrai Agent) |
+| Tests (Python 3.11, 3.12, 3.13) | Tous les tests sans KVM (232 réussis, 6 ignorés faute de KVM) : dépôt `.vmgit/`, chaînes qcow2 réelles avec l'hyperviseur simulé, CLI, Server (connexion, MFA, rôles, administration), API, Agent en **TLS mutuel réel** (enrôlement, refus), push / pull / fork entre deux Agents, stockage, réseaux, création de VM, supervision et alertes, console (relais WebSocket de bout en bout à travers un vrai Agent) |
 | Intégration libvirt (vraie VM KVM) | Tests avec un vrai libvirt et libguestfs sur le runner (ignorés ailleurs) : VM démarrée, commit à chaud, fork, diff sur un vrai système de fichiers ext4, réseau et pool réels |
 | Installation d'un nœud | `deploy/install.sh agent` sur une machine neuve, deuxième passage (mise à jour), puis une vraie VM versionnée et démarrée par l'utilisateur `vmhub` |
 
@@ -739,6 +739,7 @@ Les refus ont la même forme, avec `"result":"refusé"` et la raison (`"reason":
 | `test_agent.py`, `test_transfer.py` | Enrôlement, TLS mutuel, jeton à usage unique, nœud injoignable, push complet et incrémental, fork |
 | `test_resources.py`, `test_provision.py`, `test_monitoring.py` | Stockage, réseaux, modèles (empreinte refusée), création et suppression de VM, supervision et alertes |
 | `test_console.py` | Console : relais navigateur → Server → Agent (TLS mutuel réel) → VNC, refus (sans session, rôle Lecteur, autre origine), VNC injoignable |
+| `test_diff_sensible.py` | Fichiers sensibles (`/etc/shadow`, clés privées) : le diff signale le changement sans jamais montrer le contenu |
 | `test_libvirt.py`, `test_diff.py`, `test_resources_libvirt.py` | Vrai libvirt et vrai système de fichiers (job dédié) |
 
 **Tests d'erreurs** : référence corrompue dans `.vmgit/`, chaîne qcow2 invalide, checkout refusé avec changements non commités, droits insuffisants (journalisés), Agent injoignable, jeton d'enrôlement réutilisé, client sans certificat, modèle dont l'empreinte ne correspond pas, sous-réseau qui chevauche un réseau existant, création de VM qui échoue sans rien laisser.
