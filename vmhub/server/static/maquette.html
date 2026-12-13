@@ -879,9 +879,10 @@ async function realAct(a, v, el) {
       <p class="muted" style="margin:0;font-size:12px">Seules les couches qcow2 absentes de la destination sont envoyées. La VM y est créée si elle n'existe pas.</p>`,
       `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Envoyer</button>`);
     $("#m-ok").onclick = async () => {
-      const dest = $("#m-d").value, branch = $("#m-b").value; closeDialog(); toast(`Envoi de ${branch} vers ${dest}…`);
+      const dest = $("#m-d").value, branch = $("#m-b").value; closeDialog();
+      const end = trackTransfer(url, `Envoi de ${esc(name)} (${esc(branch)}) vers ${esc(dest)}`, v.node, dest);
       try {
-        const res = await api("POST", `${url}/push`, { destination: dest, branch });
+        const res = await api("POST", `${url}/push`, { destination: dest, branch }).finally(end);
         await refreshReal(name, dest);
         log(v.node, name, `push ${branch} → ${dest}`, "OK", (res.duration_ms / 1000).toFixed(2).replace(".", ",") + " s");
         toast(`${res.layers_sent} couche(s) envoyée(s) sur ${res.layers_total} (${(res.bytes_sent / 1e6).toFixed(1).replace(".", ",")} Mo) vers ${dest}.`); render();
@@ -909,9 +910,10 @@ async function realAct(a, v, el) {
       <p class="muted" style="margin:0;font-size:12px">Toute la VM est copiée : branches, tags et disques de chaque commit. La destination ne doit pas déjà avoir une VM de ce nom (sinon, utilisez Push).</p>`,
       `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Cloner</button>`);
     $("#m-ok").onclick = async () => {
-      const dest = $("#m-d").value; closeDialog(); toast(`Clonage de ${name} vers ${dest}…`);
+      const dest = $("#m-d").value; closeDialog();
+      const end = trackTransfer(url, `Clonage de ${esc(name)} vers ${esc(dest)}`, v.node, dest);
       try {
-        const res = await api("POST", `${url}/clone`, { destination: dest });
+        const res = await api("POST", `${url}/clone`, { destination: dest }).finally(end);
         await refreshReal(name, dest);
         log(v.node, name, `clone → ${dest}`, "OK", (res.duration_ms / 1000).toFixed(2).replace(".", ",") + " s");
         toast(`${name} clonée sur ${dest} : ${res.branches.length} branche(s), ${res.tags.length} tag(s), ${res.layers_sent} couche(s) (${(res.bytes_sent / 1e6).toFixed(1).replace(".", ",")} Mo).`); render();
@@ -934,6 +936,40 @@ async function realAct(a, v, el) {
   } else {
     toast("Sur un dépôt réel, cette action n'est pas encore disponible.", true);
   }
+}
+
+// ------------------------------------------------------------------ progression d'un push / clone
+// Pendant que POST …/push (ou …/clone) relaie les couches, on interroge GET …/transfer pour afficher l'avancement.
+const mo = (n) => (n / 1e6).toFixed(n < 1e8 ? 1 : 0).replace(".", ",") + " Mo";
+function trackTransfer(url, title, src, dest) {
+  dialog(title, `<div id="tp-line" style="font-weight:600">Préparation…</div><div class="Progress" style="height:10px"><span id="tp-bar" style="width:0%;transition:width .4s"></span></div>
+    <div id="tp-detail" class="muted" style="font-size:12px">Recherche des couches absentes de ${esc(dest)}…</div>`,
+    `<span class="muted" style="font-size:12px;margin-right:auto" id="tp-time">0 s</span><span class="muted" style="font-size:12px">La fenêtre se ferme à la fin du transfert.</span>`);
+  let stop = false;
+  const tick = async () => {
+    if (stop) return;
+    try {
+      const t = await api("GET", `${url}/transfer`);
+      if (stop || !t.active) return;
+      const total = (t.bytes_total || 0) * 2, cur = t.phase === "réception" ? (t.layer_received || 0) : t.phase === "envoi" ? (t.layer_size || 0) : 0;
+      const pct = t.phase === "finalisation" ? 100 : total ? Math.min(99, Math.round((2 * (t.bytes_done || 0) + cur) / total * 100)) : 0;
+      const branch = t.branches_total > 1 ? `Branche ${t.branch_index} / ${t.branches_total} (${esc(t.branch)}) · ` : t.branch ? `Branche ${esc(t.branch)} · ` : "";
+      const line = t.phase === "préparation" ? "Préparation…" : t.phase === "finalisation" ? `Finalisation sur ${esc(dest)}…`
+        : t.layers_total === 0 ? `${esc(dest)} est déjà à jour` : `Couche ${t.layer_index} / ${t.layers_total} · ${pct} %`;
+      const detail = t.phase === "réception" ? `Réception depuis ${esc(src)} : ${mo(t.layer_received || 0)} / ${mo(t.layer_size || 0)}`
+        : t.phase === "envoi" ? `Envoi vers ${esc(dest)} : ${mo(t.layer_size || 0)}…`
+        : t.phase === "finalisation" ? "Mise à jour de la branche et de la VM à l'arrivée"
+        : `Recherche des couches absentes de ${esc(dest)}…`;
+      const set = (id, v) => { const e = $(id); if (e) e.innerHTML = v; };
+      set("#tp-line", branch + line);
+      set("#tp-detail", `${detail}${t.bytes_total ? ` · total à envoyer : ${mo(t.bytes_total)}` : ""}`);
+      set("#tp-time", `${Math.round(t.elapsed_s)} s`);
+      const bar = $("#tp-bar"); if (bar) bar.style.width = pct + "%";
+    } catch (e) { /* la progression est indicative : on réessaie au prochain tour */ }
+    if (!stop) setTimeout(tick, 800);
+  };
+  setTimeout(tick, 300);
+  return () => { stop = true; closeDialog(); };
 }
 
 // ------------------------------------------------------------------ administration (rôle Admin réel)

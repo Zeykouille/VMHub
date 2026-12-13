@@ -148,3 +148,10 @@ def test_demarrer_arreter_par_api(settings):
     assert r.status_code == 409 and "arrêtez la VM" in r.json()["error"]["message"]
     r = c.post("/api/nodes/srv-test/vms/demo/stop", json={}, headers=ORIGIN)
     assert r.status_code == 200 and r.json()["running"] is False
+
+
+def test_progression_transfert_au_repos(settings):
+    c = client_as(settings, "lecteur")
+    assert c.get("/api/nodes/srv-test/vms/demo/transfer").json() == {"active": False}
+    anonyme = TestClient(create_app(settings), base_url="https://testserver")
+    assert anonyme.get("/api/nodes/srv-test/vms/demo/transfer").status_code == 401
