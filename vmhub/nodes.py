@@ -67,6 +67,7 @@ class LocalNode:
             "branch": st.branch,
             "head": st.head,
             "dirty": st.dirty,
+            "account": vmv.repo.account,
         }
 
     # ------------------------------------------------------------------ lecture

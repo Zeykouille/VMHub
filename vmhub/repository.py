@@ -182,6 +182,17 @@ class Repository:
         return self._config.get("core", "hypervisor", fallback="libvirt")
 
     @property
+    def account(self) -> str | None:
+        """Compte de connexion de la VM (celui du modèle), s'il est connu."""
+        return self._config.get("vm", "account", fallback=None)
+
+    def set_account(self, account: str) -> None:
+        if not self._config.has_section("vm"):
+            self._config["vm"] = {}
+        self._config["vm"]["account"] = account
+        self._write_config()
+
+    @property
     def default_branch(self) -> str:
         return self._config.get("core", "default_branch", fallback="main")
 
@@ -496,6 +507,9 @@ class Repository:
             if self._config.has_section(section):
                 raise RefExistsError(f"le remote « {name} » existe déjà")
             self._config[section] = {"path": path}
+        self._write_config()
+
+    def _write_config(self) -> None:
         lines: list[str] = []
         for sec in self._config.sections():
             lines.append(f"[{sec}]")
