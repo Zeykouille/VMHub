@@ -494,8 +494,10 @@ function viewVM(name, cur) {
   } else if (cur === "Console" && v.real) {
     h += v.status === "on"
       ? `<div class="toolbar"><span id="console-status" class="muted">Connexion…</span><div class="spacer"></div><button class="btn sm" id="console-cad">Ctrl+Alt+Suppr</button><button class="btn sm" id="console-reco">Reconnecter</button><button class="btn sm" id="console-tab">Ouvrir en grand ↗</button></div>
+        <form id="console-type" class="toolbar" title="Le texte est tapé tel quel dans la VM, quel que soit votre clavier (AZERTY compris)"><input id="console-text" class="input" type="password" placeholder="Texte à taper dans la VM (mot de passe, commande…)" autocomplete="off" style="flex:1;max-width:360px;height:28px"><button type="button" class="btn sm" id="console-show">Afficher</button><label class="muted" style="font-size:12px;display:flex;align-items:center;gap:4px"><input type="checkbox" id="console-enter" checked>Entrée à la fin</label><button type="submit" class="btn sm">Taper</button></form>
         <div id="console-slot" style="height:480px;background:#000;border-radius:6px;overflow:hidden;border:1px solid #30363d"></div>
         <p class="muted" style="font-size:12px">Console noVNC relayée par le Server puis l'Agent, en TLS mutuel à travers WireGuard. Le VNC de la VM n'écoute que sur le nœud et n'est jamais exposé. Cliquez dans l'écran pour envoyer le clavier.</p>
+        <p class="muted" style="font-size:12px">La VM est en clavier américain (QWERTY) : avec un clavier AZERTY, tapez le mot de passe dans le champ « Texte à taper dans la VM », il arrive tel quel.</p>
         <p class="muted" style="font-size:12px">Pas de mot de passe pour vous connecter ? Arrêtez la VM, puis « Définir le mot de passe ».</p>`
       : `<div class="Box Box-body"><span class="muted">La VM est arrêtée. Démarrez-la pour ouvrir la console.</span>
           <div class="toolbar" style="margin:12px 0 0"><button class="btn" data-act="password">${ic("shield")}Définir le mot de passe</button></div>
@@ -1199,6 +1201,18 @@ function placeConsole() {
   if (slot && CONSOLE.host && CONSOLE.host.parentNode !== slot) slot.appendChild(CONSOLE.host);
   const cad = $("#console-cad"), reco = $("#console-reco");
   if (cad) cad.onclick = () => CONSOLE.rfb && CONSOLE.rfb.sendCtrlAltDel();
+  const form = $("#console-type"), text = $("#console-text"), show = $("#console-show");
+  if (form) form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!CONSOLE.rfb) return;
+    try {
+      const { typeText } = await import("/static/clavier.js");
+      typeText(CONSOLE.rfb, text.value, $("#console-enter").checked);
+      text.value = "";
+    } catch (err) { consoleStatus(err.message); }
+    CONSOLE.rfb.focus();
+  };
+  if (show) show.onclick = () => { text.type = text.type === "password" ? "text" : "password"; show.textContent = text.type === "password" ? "Afficher" : "Masquer"; };
   if (reco) reco.onclick = () => { const v = vm(state.sel.name); if (v) { CONSOLE.detached = null; connectConsole(v); } };
   const tab = $("#console-tab");
   if (tab) tab.onclick = () => {

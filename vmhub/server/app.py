@@ -375,6 +375,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     # noVNC (console des VM) : bibliothèque servie depuis le Server, la CSP n'autorisant que la même origine
     app.mount("/static/novnc", StaticFiles(directory=HERE / "static" / "novnc"), name="novnc")
+
+    @app.get("/static/clavier.js")
+    def keyboard_module():
+        # saisie de texte dans la console, indépendante du clavier de l'utilisateur (voir le fichier)
+        return Response((HERE / "static" / "clavier.js").read_bytes(), media_type="text/javascript")
+
     install_admin(app, db, audit, current, client_ip, settings.public_url, SETUP_TTL, nodes)
     return app
 
