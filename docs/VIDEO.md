@@ -161,7 +161,7 @@ Adresse de l'interface : **https://vmhub.145-241-168-34.sslip.io** (serveur publ
 ### Scène 9 — Tests · Bastien, puis Eliott pour la CI · 1:00
 
 **Actions :**
-1. Terminal : `pytest -q` (≈ 1 min 30 : accélérer au montage) → **231 réussis, 10 ignorés** (les 10 demandent KVM et libguestfs).
+1. Terminal : `pytest -q` (≈ 1 min 30 : accélérer au montage) → **232 réussis, 6 ignorés** (les 6 demandent KVM et libguestfs).
 2. *(Eliott)* GitHub → onglet **Actions** : la CI verte, avec le job **« Intégration libvirt (vraie VM KVM) »**.
 3. Ouvrir un test d'erreur, par ex. `tests/test_diff_sensible.py` ou un test de jeton d'enrôlement à usage unique dans `tests/test_agent.py`.
 
