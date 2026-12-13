@@ -66,7 +66,7 @@
       $("#status").classList.remove("err");
       status("connecté");
     } catch (err) { $("#status").classList.add("err"); status(err.message); }
-    rfb.focus();
+    $("#text").focus();  // le champ reste actif : on enchaîne les commandes (cliquer sur l'écran pour taper au clavier)
   };
   $("#cad").onclick = () => rfb && rfb.sendCtrlAltDel();
   $("#reco").onclick = connect;
