@@ -375,7 +375,7 @@ def install_api(
         out = {k: v for k, v in state.items() if k != "layer_file"}
         done = state.get("bytes_done", 0)
         layer_file = state.get("layer_file")
-        if layer_file:  # octets de la couche en cours déjà arrivés sur le Server (réception), ou toute la couche (envoi)
+        if layer_file:  # octets de la couche en cours déjà arrivés sur le Server
             try:
                 got = Path(layer_file).stat().st_size
             except OSError:
