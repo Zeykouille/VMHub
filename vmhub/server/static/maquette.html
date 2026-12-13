@@ -807,7 +807,7 @@ async function hydrate() {
         d.changes.slice(0, 200).map((c) => {
           const lines = c.patch.map((l) => `<div class="dl ${l[0] === "+" ? "add" : l[0] === "-" ? "del" : "ctx"}"><span class="num"></span><span class="c">${esc(l)}</span></div>`).join("");
           const counts = c.added_lines != null ? `<span class="p">+${c.added_lines}</span> <span class="m">−${c.removed_lines}</span>` : c.kind === "modifié" ? `${c.size_before} → ${c.size_after} o` : "";
-          return `<div class="file"><div class="file-h">${mark[c.kind]} ${esc(c.path)}<span class="n">${counts}</span></div>${lines || `<div class="file-empty">Fichier ${c.kind}</div>`}</div>`;
+          return `<div class="file"><div class="file-h">${mark[c.kind]} ${esc(c.path)}<span class="n">${counts}</span></div>${lines || `<div class="file-empty">Fichier ${c.kind}${c.sensitive ? " · contenu masqué (fichier sensible : mot de passe haché ou clé privée)" : ""}</div>`}</div>`;
         }).join("") + (d.changes.length > 200 ? `<p class="muted" style="font-size:12px">… et ${d.changes.length - 200} autre(s).</p>` : "");
     } catch (e) { df.innerHTML = `<div class="flash warn" style="margin:0">${ic("warn")}<div>${esc(e.message)}</div></div>`; }
   }

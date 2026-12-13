@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import difflib
 import os
+import re
 import stat
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -35,6 +36,18 @@ EXCLUDED = (
 TEXT_MAX = 256 * 1024
 MAX_TEXT_DIFFS = 50
 
+# Fichiers dont le diff ne montre jamais le contenu (seulement qu'ils ont changé) : mots de passe hachés,
+# clés privées, configuration cloud-init (qui contient le haché du mot de passe donné à la création).
+SENSITIVE = re.compile(
+    r"^(/etc/(g?shadow-?|security/opasswd|ssl/private/.*|ssh/ssh_host_[^/]*_key)"
+    r"|/var/lib/cloud/(seed/nocloud/user-data|instances?/(.*/)?user-data\.txt(\.i)?)"
+    r"|.*/\.ssh/id_[^/.]+)$"
+)
+
+
+def is_sensitive(path: str) -> bool:
+    return bool(SENSITIVE.match(path))
+
 
 class DiffUnavailableError(VMHubError):
     code = "diff_unavailable"
@@ -49,6 +62,7 @@ class FileChange:
     added_lines: int | None = None
     removed_lines: int | None = None
     patch: list[str] = field(default_factory=list)
+    sensitive: bool = False  # contenu jamais montré (mots de passe hachés, clés privées)
 
 
 @dataclass
@@ -165,9 +179,9 @@ def diff_disks(before: Path, after: Path, with_patch: bool = True) -> DiffResult
         files_a, files_b = a.files(), b.files()
         changes: list[FileChange] = []
         for path in sorted(files_b.keys() - files_a.keys()):
-            changes.append(FileChange(path, "ajouté", size_after=files_b[path][0]))
+            changes.append(FileChange(path, "ajouté", size_after=files_b[path][0], sensitive=is_sensitive(path)))
         for path in sorted(files_a.keys() - files_b.keys()):
-            changes.append(FileChange(path, "supprimé", size_before=files_a[path][0]))
+            changes.append(FileChange(path, "supprimé", size_before=files_a[path][0], sensitive=is_sensitive(path)))
         text_diffs = 0
         for path in sorted(files_a.keys() & files_b.keys()):
             (size_a, mtime_a, reg_a), (size_b, mtime_b, reg_b) = files_a[path], files_b[path]
@@ -175,8 +189,9 @@ def diff_disks(before: Path, after: Path, with_patch: bool = True) -> DiffResult
                 continue  # inchangé (même taille, même date)
             if reg_a and reg_b and size_a == size_b and a.checksum(path) == b.checksum(path):
                 continue  # date différente mais contenu identique
-            change = FileChange(path, "modifié", size_before=size_a, size_after=size_b)
-            if with_patch and reg_a and reg_b and max(size_a, size_b) <= TEXT_MAX and text_diffs < MAX_TEXT_DIFFS:
+            change = FileChange(path, "modifié", size_before=size_a, size_after=size_b, sensitive=is_sensitive(path))
+            readable = reg_a and reg_b and max(size_a, size_b) <= TEXT_MAX and text_diffs < MAX_TEXT_DIFFS
+            if with_patch and readable and not change.sensitive:
                 old, new = a.read_text(path), b.read_text(path)
                 if old is not None and new is not None:
                     patch = list(difflib.unified_diff(old, new, lineterm="", n=2))[2:]

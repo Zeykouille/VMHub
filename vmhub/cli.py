@@ -262,6 +262,8 @@ def diff(
             detail = f"  (+{change.added_lines} -{change.removed_lines})"
         elif change.kind == "modifié":
             detail = f"  ({change.size_before} → {change.size_after} octets)"
+        if change.sensitive:
+            detail += "  (contenu masqué : fichier sensible)"
         typer.echo(f" {marks[change.kind]} {change.path}{detail}")
         if not stat_only:
             for line in change.patch:
