@@ -102,7 +102,7 @@ Les fonctionnalités sont organisées en **trois niveaux**. Un niveau n'est comm
 | Enrôlement des nœuds | Un hyperviseur rejoint la plateforme en installant l'Agent avec un jeton à usage unique | V2 | ✅ |
 | Tableau de bord | Liste des nœuds et de leurs VM, état, CPU, RAM, disque, mis à jour en direct | V2 | ✅ |
 | Cycle de vie des VM | Créer, démarrer, arrêter (propre ou forcé), redémarrer, supprimer | V2 | ✅ |
-| Modèles de VM | Création d'une VM en quelques secondes depuis un modèle (Ubuntu 24.04, Debian 12), versionnée dès sa création | V2 | ✅ |
+| Modèles de VM | Création d'une VM en quelques secondes depuis un modèle (Ubuntu 24.04, Debian 12, Debian 13), versionnée dès sa création | V2 | ✅ |
 | Console | Écran de la VM dans le navigateur (noVNC), relayé par le Server et l'Agent | V2 | ✅ |
 | Stockage | Pools et volumes libvirt : liste, occupation, création d'un pool (dossier) | V2 | ✅ |
 | Réseaux | Réseaux virtuels libvirt : liste, création d'un réseau NAT ou isolé, démarrage / arrêt | V2 | ✅ |
@@ -740,6 +740,7 @@ Les refus ont la même forme, avec `"result":"refusé"` et la raison (`"reason":
 | `test_resources.py`, `test_provision.py`, `test_monitoring.py` | Stockage, réseaux, modèles (empreinte refusée), création et suppression de VM, supervision et alertes |
 | `test_console.py` | Console : relais navigateur → Server → Agent (TLS mutuel réel) → VNC, refus (sans session, rôle Lecteur, autre origine), VNC injoignable |
 | `test_diff_sensible.py` | Fichiers sensibles (`/etc/shadow`, clés privées) : le diff signale le changement sans jamais montrer le contenu |
+| `test_passwords.py` | Mot de passe des VM : hachage SHA-512 crypt, `/etc/shadow`, cloud-init, API |
 | `test_libvirt.py`, `test_diff.py`, `test_resources_libvirt.py` | Vrai libvirt et vrai système de fichiers (job dédié) |
 
 **Tests d'erreurs** : référence corrompue dans `.vmgit/`, chaîne qcow2 invalide, checkout refusé avec changements non commités, droits insuffisants (journalisés), Agent injoignable, jeton d'enrôlement réutilisé, client sans certificat, modèle dont l'empreinte ne correspond pas, sous-réseau qui chevauche un réseau existant, création de VM qui échoue sans rien laisser.
