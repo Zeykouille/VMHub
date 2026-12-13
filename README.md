@@ -826,12 +826,12 @@ Chaque membre prend la parole dans la vidéo (voir [docs/VIDEO.md](docs/VIDEO.md
 
 ### Par membre
 
-| Membre | Outils et modèles utilisés | Nombre | Rôle de chaque outil | Agents et sous-agents : missions | Nombre d'exécutions | Tokens consommés | Dépenses réelles | Dépenses estimées |
-|---|---|---|---|---|---|---|---|---|
-| **Bastien** | Claude Code, modèle Claude Opus 5.5 (abonnement Claude Pro) | 1 outil, 1 modèle | Développement (code et tests), administration des serveurs et des nœuds, déploiement, documentation | Aucun sous-agent lancé (travail direct dans chaque session) | 16 sessions (détail : [docs/journal-ia.md](docs/journal-ia.md)) | non disponible | 24 € (Claude Pro, 1 mois) | — |
-| **Yanis** | Claude (abonnement Claude Pro) | 1 | non disponible | non disponible | non disponible | non disponible | 24 € (Claude Pro, 1 mois) | — |
-| **Alexis** | Claude (abonnement Claude Pro) | 1 | non disponible | non disponible | non disponible | non disponible | 24 € (Claude Pro, 1 mois) | — |
-| **Eliott** | ChatGPT (abonnement OpenAI) | 1 | non disponible | non disponible | non disponible | non disponible | 24 € (ChatGPT, 1 mois) | — |
+| Membre | Outils et modèles utilisés | Nombre | Rôle de chaque outil | Agents et sous-agents : missions | Nombre d'exécutions | Dépenses réelles | Dépenses estimées |
+|---|---|---|---|---|---|---|---|
+| **Bastien** | Claude Code, modèle Claude Opus 5.5 (abonnement Claude Pro) | 1 outil, 1 modèle | Développement (code et tests), administration des serveurs et des nœuds, déploiement, documentation | Aucun sous-agent lancé (travail direct dans chaque session) | 16 sessions (détail : [docs/journal-ia.md](docs/journal-ia.md)) | 24 € (Claude Pro, 1 mois) | — |
+| **Yanis** | Claude (abonnement Claude Pro) | 1 | non disponible | non disponible | non disponible | 24 € (Claude Pro, 1 mois) | — |
+| **Alexis** | Claude (abonnement Claude Pro) | 1 | non disponible | non disponible | non disponible | 24 € (Claude Pro, 1 mois) | — |
+| **Eliott** | ChatGPT (abonnement OpenAI) | 1 | non disponible | non disponible | non disponible | 24 € (ChatGPT, 1 mois) | — |
 
 ### Total du groupe *(sans double comptage)*
 
@@ -841,8 +841,7 @@ Chaque membre prend la parole dans la vidéo (voir [docs/VIDEO.md](docs/VIDEO.md
 | Crédits et API | 0 € | — |
 | Agents | 0 € (inclus dans les abonnements) | — |
 | **Total** | **96 €** | — |
-| Tokens consommés | non disponible | non disponible |
 
-> Quatre abonnements individuels, un par membre : aucun n'est partagé, il n'y a donc pas de double comptage. Montants mensuels payés pendant le projet (30 novembre → 13 décembre). Les tokens ne sont pas affichés par les abonnements Claude Pro et ChatGPT. Détail des sessions de Bastien : [docs/journal-ia.md](docs/journal-ia.md).
+> Quatre abonnements individuels, un par membre : aucun n'est partagé, il n'y a donc pas de double comptage. Montants mensuels payés pendant le projet (30 novembre → 13 décembre). Détail des sessions de Bastien : [docs/journal-ia.md](docs/journal-ia.md).
 
 Si une information n'est pas accessible, elle est indiquée « non disponible ».
