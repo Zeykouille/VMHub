@@ -1035,14 +1035,16 @@ async function hydrateAdmin(cur) {
       if (!ADMIN.users) ADMIN.users = (await api("GET", "/api/admin/users")).users;
       root.innerHTML = `<div class="toolbar" style="margin-top:0">
           <select class="role-select" data-adm-filter="user"><option value="">Tous les comptes</option>${ADMIN.users.map((u) => `<option ${f.user === u.username ? "selected" : ""}>${esc(u.username)}</option>`).join("")}</select>
-          <select class="role-select" data-adm-filter="result"><option value="">Tous les résultats</option>${["ok", "refusé", "bloqué", "erreur"].map((r) => `<option ${f.result === r ? "selected" : ""}>${r}</option>`).join("")}</select>
+          <select class="role-select" data-adm-filter="result"><option value="">Tous les résultats</option>${["ok", "refusé", "bloqué", "erreur", "injoignable", "rétabli"].map((r) => `<option ${f.result === r ? "selected" : ""}>${r}</option>`).join("")}</select>
           <input class="input" style="width:220px" placeholder="Action (login, admin, agent…)" value="${esc(f.q)}" data-adm-filter="q">
           <span class="muted">${ADMIN.audit.length} entrée(s)</span></div>
         <div class="Box">${ADMIN.audit.map((e) => {
-          const ok = e.result === "ok";
+          // vert : réussite ou retour à la normale ; orange : alerte de supervision ; rouge : refus, blocage, erreur
+          const tone = ["ok", "rétabli"].includes(e.result) ? "success" : ["injoignable", "seuil dépassé"].includes(e.result) ? "attention" : "danger";
+          const who = e.user || (e.action.startsWith("alerte.") ? "système" : "anonyme");
           const details = Object.entries(e).filter(([k]) => !["ts", "user", "action", "result", "ip", "reason"].includes(k)).map(([k, v]) => `${k}=${v}`).join(" · ");
-          return `<div class="Box-row"><span class="when" style="width:130px">${new Date(e.ts).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>${e.user ? av(e.user, true) : ""}<div class="what"><b>${esc(e.user || "anonyme")}</b> · ${esc(e.action)}${details ? ` <span class="muted">${esc(details)}</span>` : ""}${e.reason ? `<div class="muted" style="font-size:12px">${esc(e.reason)}</div>` : ""}</div>
-            <span class="mono muted" style="font-size:12px">${esc(e.ip || "")}</span><span class="Label ${ok ? "success" : "danger"}">${ic(ok ? "check" : "x")}${esc(e.result)}</span></div>`;
+          return `<div class="Box-row"><span class="when" style="width:130px">${new Date(e.ts).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>${e.user ? av(e.user, true) : ""}<div class="what"><b>${esc(who)}</b> · ${esc(e.action)}${details ? ` <span class="muted">${esc(details)}</span>` : ""}${e.reason ? `<div class="muted" style="font-size:12px">${esc(e.reason)}</div>` : ""}</div>
+            <span class="mono muted" style="font-size:12px">${esc(e.ip || "")}</span><span class="Label ${tone}">${ic(tone === "success" ? "check" : tone === "attention" ? "warn" : "x")}${esc(e.result)}</span></div>`;
         }).join("") || '<div class="Box-row muted">Aucune entrée pour ces filtres.</div>'}</div>`;
       document.querySelectorAll("[data-adm-filter]").forEach((el) => {
         const apply = () => { ADMIN.filters[el.dataset.admFilter] = el.value.trim(); hydrateAdmin(cur); };
