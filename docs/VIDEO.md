@@ -78,97 +78,123 @@ Adresse de l'interface : **https://vmhub.145-241-168-34.sslip.io** (serveur publ
 
 ### Scène 4 — Démo 1 : connexion, tableau de bord, supervision · Yanis · 1:00
 
-**Actions :**
-1. Ouvrir l'adresse de l'interface → page de connexion.
-2. Se connecter avec `bastien` + mot de passe → page **MFA** → saisir le code TOTP du téléphone.
-3. Arriver sur **Datacenter** : les deux nœuds **en ligne**, leurs VM, CPU / RAM / disque.
-4. Cliquer sur **node-01** → onglet **Résumé** : graphiques de supervision **en direct** (mis à jour toutes les 10 s).
-5. Cliquer sur **Administration** → onglet **Nœuds** : l'empreinte du certificat de chaque Agent.
+> **Comment lire les démos :** chaque scène commence par une phrase d'introduction, puis chaque action est précédée de ce qu'on dit (🗣️). On parle **pendant** qu'on clique : la phrase annonce ce qui va se passer, l'action le montre.
 
-**À dire (Yanis) :** « Mot de passe puis code à usage unique : le MFA est obligatoire pour tous les comptes. Les mesures viennent des Agents, à travers le tunnel. »
+**Introduction (Yanis) :** « On passe à la démonstration. Tout ce que vous allez voir tourne en vrai : l'interface est sur notre serveur public, et les machines virtuelles tournent sur nos deux hyperviseurs, node-01 et node-02. On commence par se connecter. »
+
+1. 🗣️ « Voici l'adresse de VMHub. Le site est en HTTPS, et la première chose qu'on voit, c'est la page de connexion. »  
+   → Ouvrir l'adresse de l'interface → page de connexion.
+2. 🗣️ « Je me connecte avec le compte administrateur. Après le mot de passe, VMHub demande un code à six chiffres, généré par une application sur mon téléphone : c'est la double authentification, obligatoire pour tous les comptes. »  
+   → Se connecter avec `bastien` + mot de passe → page **MFA** → saisir le code TOTP du téléphone.
+3. 🗣️ « On arrive sur la vue Datacenter : elle montre d'un coup d'œil nos deux hyperviseurs, s'ils sont en ligne, leurs machines virtuelles, et leur charge processeur, mémoire et disque. »  
+   → Arriver sur **Datacenter** : les deux nœuds **en ligne**, leurs VM, CPU / RAM / disque.
+4. 🗣️ « Si j'ouvre node-01, je vois sa supervision en direct. Ces courbes sont mises à jour toutes les dix secondes : les mesures sont envoyées par l'Agent installé sur le nœud, à travers notre tunnel chiffré. »  
+   → Cliquer sur **node-01** → onglet **Résumé** : graphiques de supervision **en direct**.
+5. 🗣️ « Enfin, dans l'administration, on retrouve les nœuds enrôlés. Chaque Agent a son propre certificat : le serveur ne parle qu'aux nœuds qu'il a lui-même acceptés. »  
+   → Cliquer sur **Administration** → onglet **Nœuds** : l'empreinte du certificat de chaque Agent.
 
 ### Scène 5 — Démo 2 : créer une VM et s'y connecter · Alexis, puis Yanis pour la console · 1:20
 
-**Actions :**
-1. Cliquer **Nouvelle VM**.
-2. Nom : `demo-web` · Nœud : `node-01` · Modèle : **Ubuntu Server 24.04**.
-3. Montrer la ligne **« Compte de connexion : ubuntu »** sous le modèle.
-4. Ressources `1 vCPU · 1 Go`, disque `10`, réseau `default`.
-5. **Mot de passe** (obligatoire) + confirmation. *Mot de passe à préparer, ex. `Demo-2026!`.* Laisser « Démarrer la VM après la création » coché.
-6. **Créer la VM** → message « créée et versionnée (commit …), démarrée » en une dizaine de secondes.
-7. Onglet **Résumé** : état « en marche », **Compte : ubuntu**, l'**adresse IP** apparaît en quelques secondes.
-8. *(Yanis)* Onglet **Console** : attendre l'invite `login:`, cliquer dans l'écran, taper `ubuntu` + Entrée.
-9. Dans le champ **« Texte à taper dans la VM »**, coller le mot de passe, « Entrée à la fin » coché → **Taper** → on est connecté.
+**Introduction (Alexis) :** « Maintenant, on va créer une machine virtuelle à partir de zéro, comme on le ferait sur Proxmox, puis s'y connecter. Ce sera notre VM de démonstration pour toute la suite : un petit serveur web qu'on appelle demo-web. »
 
-**À dire :**
-- *(Alexis)* « La VM est créée depuis une image cloud officielle dont on vérifie l'empreinte ; cloud-init règle le nom, le réseau et le mot de passe. Elle est **versionnée dès sa création** : son premier commit existe déjà. »
-- *(Yanis)* « La VM est en clavier américain : ce champ envoie les caractères tels quels, quel que soit notre clavier AZERTY. »
+1. 🗣️ « Je clique sur Nouvelle VM. »  
+   → Cliquer **Nouvelle VM**.
+2. 🗣️ « Je lui donne un nom, je choisis sur quel hyperviseur elle va tourner, ici node-01, et à partir de quel modèle : Ubuntu Server 24.04. »  
+   → Nom : `demo-web` · Nœud : `node-01` · Modèle : **Ubuntu Server 24.04**.
+3. 🗣️ « Sous le modèle, VMHub indique le compte avec lequel on se connectera à la VM : ici, ubuntu. »  
+   → Montrer la ligne **« Compte de connexion : ubuntu »** sous le modèle.
+4. 🗣️ « Je choisis les ressources : un processeur, un gigaoctet de mémoire, un disque de dix gigaoctets, et le réseau par défaut. »  
+   → Ressources `1 vCPU · 1 Go`, disque `10`, réseau `default`.
+5. 🗣️ « Le mot de passe de ce compte est obligatoire, et il faut le confirmer. Je laisse la case pour démarrer la VM juste après sa création. »  
+   → **Mot de passe** + confirmation. *Mot de passe à préparer, ex. `Demo-2026!`.* Laisser « Démarrer la VM après la création » coché.
+6. 🗣️ « Je crée la VM. En une dizaine de secondes, elle est créée, démarrée, et surtout déjà versionnée : le message affiche son premier commit. La VM part d'une image cloud officielle dont on vérifie l'empreinte, et cloud-init lui donne son nom, son réseau et son mot de passe. »  
+   → **Créer la VM** → message « créée et versionnée (commit …), démarrée ».
+7. 🗣️ « Dans le résumé, on voit qu'elle est en marche, le compte de connexion, et son adresse IP, qui apparaît au bout de quelques secondes. »  
+   → Onglet **Résumé** : état « en marche », **Compte : ubuntu**, l'**adresse IP**.
+8. *(Yanis)* 🗣️ « Pour s'y connecter, pas besoin de logiciel : la console de la VM s'affiche directement dans le navigateur. J'attends l'invite de connexion et je tape le nom du compte. »  
+   → Onglet **Console** : attendre l'invite `login:`, cliquer dans l'écran, taper `ubuntu` + Entrée.
+9. *(Yanis)* 🗣️ « Pour le mot de passe, j'utilise ce champ : la VM est en clavier américain, et le champ envoie les caractères tels quels, même avec notre clavier AZERTY. Et voilà, on est connecté. »  
+   → Dans le champ **« Texte à taper dans la VM »**, coller le mot de passe, « Entrée à la fin » coché → **Taper**.
 
 ### Scène 6 — Démo 3 : versioning · Bastien · 2:00
 
-**Actions :**
-1. Dans la console : `echo site=ok | sudo tee /etc/demo.conf` + Entrée.
-2. Bouton **Commit** → message `Configuration du site` → **Commiter** (commit **à chaud** : la VM ne s'arrête pas).
-3. **Arrêter** la VM (bouton en haut).
-4. Onglet **Branches** → **Nouvelle branche** → nom `test-casse` → **Créer la branche** → bouton **Checkout** sur `test-casse`.
-5. **Démarrer** → **Console** : se reconnecter (`ubuntu`, mot de passe par le champ) puis taper  
-   `sudo rm /etc/demo.conf; echo pirate | sudo tee /etc/casse.txt` + Entrée.
-6. **Commit** → message `On casse tout` → **Commiter**.
-7. Onglet **Versions** : le **graphe** montre `main` et `test-casse`. Cliquer sur le commit **« On casse tout »** → à droite, la chaîne qcow2 puis le **diff** calculé par libguestfs : `/etc/demo.conf` **supprimé**, `/etc/casse.txt` **ajouté**.
-8. Cliquer sur le commit **« Configuration du site »** → dans le diff, `/etc/shadow` apparaît **« contenu masqué »**.
-9. **Arrêter** → menu des branches (en haut de l'onglet Versions) → **main** → le checkout prend une fraction de seconde (chrono « Dernier checkout »).
-10. **Démarrer** → Console → `cat /etc/demo.conf` → `site=ok` : la VM est réparée.
+**Introduction (Bastien) :** « Voici le cœur du projet : le versioning. On va faire exactement ce qu'on ferait avec Git sur du code, mais sur une machine virtuelle entière. On configure la VM, on enregistre cet état dans un commit, on crée une branche pour faire un essai, on casse tout volontairement… et on revient en arrière. »
 
-**À dire :**
-- « Un commit fige le disque en lecture seule et pose un disque de travail par-dessus : rien n'est copié. »
-- « Le diff lit les fichiers **dans** les disques, sans démarrer la VM. Les fichiers sensibles — mots de passe hachés, clés privées — sont signalés mais leur contenu n'est jamais affiché. »
-- « Revenir sur `main` répare la VM en une fraction de seconde. »
+1. 🗣️ « D'abord, je configure notre serveur : je crée un fichier de configuration du site. »  
+   → Dans la console : `echo site=ok | sudo tee /etc/demo.conf` + Entrée.
+2. 🗣️ « Cette VM fonctionne : je l'enregistre dans un commit. Le commit se fait à chaud, la VM ne s'arrête pas. Techniquement, son disque est figé en lecture seule, et un nouveau disque de travail est posé par-dessus : rien n'est copié. »  
+   → Bouton **Commit** → message `Configuration du site` → **Commiter**.
+3. 🗣️ « Je veux maintenant tester quelque chose de risqué, sans abîmer cette version. J'arrête la VM… »  
+   → **Arrêter** la VM (bouton en haut).
+4. 🗣️ « … et je crée une branche, test-casse, sur laquelle je bascule. Comme avec Git, la branche main reste intacte. »  
+   → Onglet **Branches** → **Nouvelle branche** → nom `test-casse` → **Créer la branche** → bouton **Checkout** sur `test-casse`.
+5. 🗣️ « Je redémarre la VM sur cette branche, et je fais une grosse erreur : je supprime le fichier de configuration et je dépose un fichier pirate. »  
+   → **Démarrer** → **Console** : se reconnecter (`ubuntu`, mot de passe par le champ) puis taper  
+   `sudo rm /etc/demo.conf; echo pirate | sudo tee /etc/casse.txt` + Entrée.
+6. 🗣️ « J'enregistre ces dégâts dans un commit, pour pouvoir les examiner. »  
+   → **Commit** → message `On casse tout` → **Commiter**.
+7. 🗣️ « Dans l'onglet Versions, le graphe montre les deux branches, main et test-casse, exactement comme un historique Git. Si je clique sur le commit « On casse tout », VMHub me montre ce qui a changé dans la VM, fichier par fichier : le fichier de configuration a été supprimé, le fichier pirate a été ajouté. Ce diff est calculé en lisant directement les disques, sans démarrer la VM. »  
+   → Onglet **Versions** : le **graphe** montre `main` et `test-casse`. Cliquer sur le commit **« On casse tout »** → la chaîne qcow2 puis le **diff** : `/etc/demo.conf` **supprimé**, `/etc/casse.txt` **ajouté**.
+8. 🗣️ « Sur le commit précédent, on voit que le fichier des mots de passe, /etc/shadow, a changé : VMHub le signale, mais n'affiche jamais son contenu. C'est pareil pour les clés privées. »  
+   → Cliquer sur le commit **« Configuration du site »** → `/etc/shadow` apparaît **« contenu masqué »**.
+9. 🗣️ « Maintenant, je répare tout. J'arrête la VM et je reviens sur la branche main. Regardez le chronomètre : le retour en arrière prend une fraction de seconde. »  
+   → **Arrêter** → menu des branches (en haut de l'onglet Versions) → **main** → chrono « Dernier checkout ».
+10. 🗣️ « Je redémarre et je vérifie : le fichier de configuration est revenu. La VM est réparée, comme si l'erreur n'avait jamais eu lieu. »  
+    → **Démarrer** → Console → `cat /etc/demo.conf` → `site=ok`.
 
 ### Scène 7 — Erreurs volontaires · Bastien, Yanis, puis Eliott · 1:20
 
-**Erreur 1 — checkout avec des changements non commités (Bastien) :**
-1. VM `demo-web` en marche sur `main` : dans la console, `echo test | sudo tee /etc/essai.txt`.
-2. **Arrêter** → le bandeau orange « **Changements non commités** » apparaît.
-3. Onglet **Branches** → **Checkout** sur `test-casse` → fenêtre **« Checkout refusé »** avec le message du serveur (« la VM a des changements non commités… »).
-4. **Annuler**. Onglet **Journal** de la VM : la ligne **`checkout` · `refusé`** avec la raison.
+**Introduction (Bastien) :** « Le sujet demande de montrer une erreur et la façon dont elle est prise en charge. On va en provoquer deux, volontairement : une erreur de manipulation, puis un utilisateur qui essaie de faire quelque chose qu'il n'a pas le droit de faire. »
 
-**À dire :** « Comme Git, on refuse de perdre du travail. Forcer est possible mais réservé, et c'est journalisé. »
+**Erreur 1 — checkout avec des changements non commités (Bastien) :**
+
+1. 🗣️ « Première erreur : je modifie la VM, mais j'oublie de faire un commit. »  
+   → VM `demo-web` en marche sur `main` : dans la console, `echo test | sudo tee /etc/essai.txt`.
+2. 🗣️ « Dès que je l'arrête, VMHub détecte le travail non enregistré et l'affiche dans ce bandeau orange. »  
+   → **Arrêter** → le bandeau orange « **Changements non commités** » apparaît.
+3. 🗣️ « Si j'essaie quand même de changer de branche, VMHub refuse, exactement comme Git : sinon, mon travail serait perdu. Le message explique pourquoi. »  
+   → Onglet **Branches** → **Checkout** sur `test-casse` → fenêtre **« Checkout refusé »**.
+4. 🗣️ « Ce refus est enregistré dans le journal de la VM, avec sa raison. Forcer le changement est possible, mais c'est une action réservée, et elle est journalisée elle aussi. »  
+   → **Annuler**. Onglet **Journal** de la VM : la ligne **`checkout` · `refusé`**.
 
 **Erreur 2 — droits insuffisants (Yanis) :**
-1. Fenêtre privée : se connecter avec `yanis` (**lecteur**) + TOTP.
-2. Ouvrir `demo-web` → **Supprimer** → taper le nom → **Supprimer définitivement** → refus : « Le rôle Lecteur ne permet pas cette action (… requis) ».
-3. Retour dans la fenêtre admin : **Administration** → **Journal d'audit** → la ligne **`vm.suppression` · `refusé` · `yanis`**, avec l'heure et l'adresse IP.
 
-**À dire (Yanis) :** « Trois rôles : lecteur, développeur, admin. Le serveur vérifie le rôle à chaque action, l'interface ne fait qu'afficher. »
-
-**À dire (Eliott, sur le journal d'audit) :** « Chaque action et chaque refus sont tracés : qui, quoi, quand, depuis quelle adresse, et le résultat. »
+1. 🗣️ « Deuxième erreur : je me connecte avec mon compte, qui n'a que le rôle Lecteur. Il existe trois rôles : lecteur, développeur et administrateur. »  
+   → Fenêtre privée : se connecter avec `yanis` (**lecteur**) + TOTP.
+2. 🗣️ « En tant que lecteur, j'essaie de supprimer la VM… Refusé. Ce n'est pas l'interface qui bloque, c'est le serveur : il vérifie le rôle à chaque action, donc même en contournant l'interface, on ne pourrait pas. »  
+   → Ouvrir `demo-web` → **Supprimer** → taper le nom → **Supprimer définitivement** → refus : « Le rôle Lecteur ne permet pas cette action (… requis) ».
+3. *(Eliott)* 🗣️ « Côté administrateur, on retrouve cette tentative dans le journal d'audit. Chaque action et chaque refus sont tracés : qui, quoi, quand, depuis quelle adresse, et le résultat. »  
+   → Fenêtre admin : **Administration** → **Journal d'audit** → la ligne **`vm.suppression` · `refusé` · `yanis`**.
 
 ### Scène 8 — Démo 4 : multi-hyperviseur, stockage, réseaux · Eliott, puis Alexis · 1:30
 
-**Actions :**
-1. Sur `demo-web` (arrêtée) : si le bandeau orange est là, **Commit** (`Essai`).
-2. Bouton **Push** → Destination `node-02`, branche `main` → **Envoyer** → message : nombre de **couches envoyées** et taille.
-3. Dans l'arborescence, **node-02** → `demo-web` → **Démarrer** → onglet **Résumé** : l'IP apparaît (même adresse MAC : la VM garde son réseau).
-4. Retour sur `demo-web` de **node-01** → **Fork** → `demo-web-copie` → **Créer le fork** → créée **instantanément**, sans copie de disque.
-5. *(Alexis)* **node-01** → onglet **Réseaux** → **Nouveau réseau** → Nom `demo-net`, Mode NAT, Sous-réseau `10.50.0.0/24` → **Créer le réseau** ; onglet **Stockage** : les pools.
+**Introduction (Eliott) :** « Jusqu'ici, tout se passait sur un seul hyperviseur. Mais comme Git a ses dépôts distants, VMHub peut envoyer une VM d'un hyperviseur à un autre. On va pousser demo-web de node-01 vers node-02, puis en faire une copie instantanée. »
 
-**À dire :**
-- *(Eliott)* « Comme `git push` : seules les couches absentes de la destination partent, relayées par le Server entre les deux Agents. Un second push après un petit commit n'envoie qu'une couche de quelques Mo. »
-- *(Eliott)* « Le fork partage les disques figés : c'est un *linked clone*, quasi gratuit. Il reçoit une nouvelle adresse MAC, donc sa propre IP. »
+1. 🗣️ « Avant d'envoyer la VM, j'enregistre les derniers changements dans un commit. »  
+   → Sur `demo-web` (arrêtée) : si le bandeau orange est là, **Commit** (`Essai`).
+2. 🗣️ « Je fais un push vers node-02. Comme git push, seules les couches de disque qui manquent sur la destination sont envoyées, et c'est le serveur qui les relaie d'un Agent à l'autre. Le message indique combien de couches sont parties et leur taille. »  
+   → Bouton **Push** → Destination `node-02`, branche `main` → **Envoyer**.
+3. 🗣️ « La VM est maintenant sur node-02. Je la démarre : elle a gardé son adresse MAC, donc elle retrouve son réseau. »  
+   → Dans l'arborescence, **node-02** → `demo-web` → **Démarrer** → onglet **Résumé** : l'IP apparaît.
+4. 🗣️ « De retour sur node-01, je fais un fork : une copie de la VM. Elle est créée instantanément, parce qu'elle partage les disques figés au lieu de les copier. Elle reçoit sa propre adresse MAC, donc sa propre IP. »  
+   → `demo-web` de **node-01** → **Fork** → `demo-web-copie` → **Créer le fork**.
+5. *(Alexis)* 🗣️ « Pour finir, la gestion de la plateforme : je crée un nouveau réseau virtuel, en NAT, avec son propre sous-réseau. Et dans l'onglet Stockage, on voit les espaces de stockage du nœud et leur occupation. »  
+   → **node-01** → onglet **Réseaux** → **Nouveau réseau** → Nom `demo-net`, Mode NAT, Sous-réseau `10.50.0.0/24` → **Créer le réseau** ; onglet **Stockage** : les pools.
 
 *(Le push du premier envoi prend ~1 min : l'accélérer au montage, en l'indiquant à l'écran.)*
 
 ### Scène 9 — Tests · Bastien, puis Eliott pour la CI · 1:00
 
-**Actions :**
-1. Terminal : `pytest -q` (≈ 1 min 30 : accélérer au montage) → **232 réussis, 6 ignorés** (les 6 demandent KVM et libguestfs).
-2. *(Eliott)* GitHub → onglet **Actions** : la CI verte, avec le job **« Intégration libvirt (vraie VM KVM) »**.
-3. Ouvrir un test d'erreur, par ex. `tests/test_diff_sensible.py` ou un test de jeton d'enrôlement à usage unique dans `tests/test_agent.py`.
+**Introduction (Bastien) :** « Une démonstration, c'est bien, mais il faut aussi prouver que le code est fiable. Voici comment on l'a testé. »
 
-**À dire :**
-- *(Eliott)* « Lint, tests sur trois versions de Python, une vraie VM KVM dans la CI, et l'installation d'un nœud neuf. »
-- *(Bastien)* « 231 tests : le cœur `vmgit`, l'API, les refus et les erreurs. »
-- *(Yanis)* « Le jour du rendu, on a rejoué tout le scénario sur les vrais nœuds : ça a trouvé trois défauts invisibles pour la CI, qui tourne en root — on les a corrigés (#87, #88), plus une fuite du mot de passe haché dans le diff (#91). »
+1. 🗣️ « Je lance la suite de tests : 238 tests, qui couvrent le cœur vmgit, l'API, les droits, et surtout les cas d'erreur. 232 passent ici ; les 6 autres demandent un vrai KVM et tournent dans la CI. »  
+   → Terminal : `pytest -q` (≈ 1 min 30 : accélérer au montage) → **232 réussis, 6 ignorés**.
+2. *(Eliott)* 🗣️ « Ces tests sont relancés automatiquement à chaque pull request par GitHub Actions : vérification du style, tests sur trois versions de Python, une vraie VM KVM, et l'installation d'un nœud neuf. On ne fusionne rien tant que tout n'est pas vert. »  
+   → GitHub → onglet **Actions** : la CI verte, avec le job **« Intégration libvirt (vraie VM KVM) »**.
+3. 🗣️ « Voici un exemple de test d'erreur : on vérifie que le diff ne montre jamais le contenu d'un fichier sensible. »  
+   → Ouvrir `tests/test_diff_sensible.py` (ou le test du jeton d'enrôlement à usage unique dans `tests/test_agent.py`).
+
+**Pour conclure (Yanis) :** « Le jour du rendu, on a aussi rejoué tout le scénario sur les vrais nœuds. Ça a révélé des défauts invisibles pour la CI, qui tourne en root : des droits sur les disques et des adresses IP en double. On les a corrigés, ainsi qu'une fuite du mot de passe haché dans le diff. »
 
 ### Scène 10 — Difficultés et limites · Yanis, puis chacun une phrase · 1:20
 
