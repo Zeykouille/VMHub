@@ -156,6 +156,17 @@ Adresse de l'interface : **https://vmhub.145-241-168-34.sslip.io** (serveur publ
 
 *(Le push du premier envoi prend ~1 min : l'accélérer au montage, en l'indiquant à l'écran.)*
 
+### Scène 9 — Tests · Yanis · 1:00
+
+**Actions :**
+1. Terminal : `pytest -q` (≈ 1 min 30 : accélérer au montage) → **231 réussis, 10 ignorés** (les 10 demandent KVM et libguestfs).
+2. GitHub → onglet **Actions** : la CI verte, avec le job **« Intégration libvirt (vraie VM KVM) »**.
+3. Ouvrir un test d'erreur, par ex. `tests/test_diff_sensible.py` ou un test de jeton d'enrôlement à usage unique dans `tests/test_agent.py`.
+
+**À dire :**
+- « Lint, tests sur trois versions de Python, une vraie VM KVM dans la CI, et l'installation d'un nœud neuf. »
+- « Le jour du rendu, on a rejoué tout le scénario sur les vrais nœuds : ça a trouvé trois défauts invisibles pour la CI, qui tourne en root — on les a corrigés (#87, #88), plus une fuite du mot de passe haché dans le diff (#91). »
+
 ### Scène 11 — IA et dépenses · chacun ≈ 20 s · 1:20
 
 **À l'écran :** README section 13, puis `docs/journal-ia.md`.
