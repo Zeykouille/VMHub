@@ -105,6 +105,16 @@ def test_diff_copie_de_travail_puis_commit(vmv):
     assert by_path(vmv.diff(c.id, first))["/etc/site.conf"].kind == "supprimé"  # sens inverse
 
 
+def test_diff_masque_les_fichiers_sensibles(vmv):
+    edit(vmv.active_disk(), lambda g: g.write("/etc/shadow", b"root:$6$sel$hacheSecret:20000:0:99999:7:::\n"))
+    first = vmv.repo.head_commit()
+    c = vmv.commit("mot de passe", "ci")
+    edit(vmv.active_disk(), lambda g: g.write("/etc/shadow", b"root:$6$sel$autreHache:20001:0:99999:7:::\n"))
+    shadow = by_path(vmv.diff())["/etc/shadow"]
+    assert shadow.kind == "modifié" and shadow.sensitive and shadow.patch == [] and shadow.added_lines is None
+    assert by_path(vmv.diff(first, c.id))["/etc/shadow"].sensitive  # ajouté : signalé, jamais lu
+
+
 def test_diff_sans_detail(vmv):
     edit(vmv.active_disk(), changes)
     nginx = by_path(vmv.diff(with_patch=False))["/etc/nginx/nginx.conf"]

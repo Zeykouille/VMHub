@@ -674,6 +674,7 @@ Garde-fous : un admin ne peut ni se désactiver, ni se retirer le rôle admin, n
 - Ouverture des disques **en lecture seule** pour le diff.
 - **Modèles de VM vérifiés** : une image n'est acceptée que si son empreinte correspond à celle publiée par l'éditeur.
 - **Rien à moitié** : si la création d'une VM échoue, sa définition libvirt et son disque temporaire sont retirés.
+- **Diff sans secret** : les fichiers sensibles de la VM (`/etc/shadow`, `/etc/gshadow`, clés privées SSH et TLS, configuration cloud-init qui contient le mot de passe haché) apparaissent comme ajoutés, modifiés ou supprimés, mais leur contenu n'est jamais lu ni affiché.
 
 ### Sécurité réseau
 
