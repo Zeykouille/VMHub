@@ -167,6 +167,22 @@ Adresse de l'interface : **https://vmhub.145-241-168-34.sslip.io** (serveur publ
 - « Lint, tests sur trois versions de Python, une vraie VM KVM dans la CI, et l'installation d'un nœud neuf. »
 - « Le jour du rendu, on a rejoué tout le scénario sur les vrais nœuds : ça a trouvé trois défauts invisibles pour la CI, qui tourne en root — on les a corrigés (#87, #88), plus une fuite du mot de passe haché dans le diff (#91). »
 
+### Scène 10 — Difficultés et limites · Eliott, puis chacun une phrase · 1:20
+
+**À l'écran :** README section 10.
+
+**Difficultés (Eliott) :**
+- Pas de KVM chez Oracle → architecture Server / Agents.
+- KVM imbriqué dans Hyper-V : il faut couper la PMU de la VM.
+- Une VM poussée perdait son réseau (MAC changée, #63) ; un fork recevait la même IP que sa VM d'origine (#88).
+- Les droits des disques : libvirt les donne à `libvirt-qemu` pendant que la VM tourne (#87).
+
+**Limites (une par personne) :**
+- Pas de `merge` de branches ; vignettes de commit, pull requests et CI de VM non réalisées.
+- Un seul disque par VM ; copie complète du modèle à la création.
+- Les deux nœuds sont sur le même PC : on démontre le multi-hyperviseur, pas la haute disponibilité.
+- La console n'a pas de redimensionnement ; un fork garde le nom de machine de sa VM d'origine.
+
 ### Scène 11 — IA et dépenses · chacun ≈ 20 s · 1:20
 
 **À l'écran :** README section 13, puis `docs/journal-ia.md`.
