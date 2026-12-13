@@ -1,59 +1,198 @@
-# Vidéo de rendu — script et checklist
+# Vidéo de rendu — script de tournage
 
-**Durée : 15 minutes maximum.** Chaque membre parle. La vidéo montre l'architecture et la répartition des tâches, une démo réelle, **une erreur volontaire et sa prise en charge**, les tests, les difficultés et les limites, et l'utilisation de l'IA avec les dépenses.
+**Durée : 15 minutes maximum. Chaque membre parle.** Le sujet demande : le projet, son architecture et la répartition des tâches ; une **démonstration réelle** ; **une erreur volontaire et sa prise en charge** ; les tests, les difficultés et les limites ; un résumé de l'utilisation de l'IA et des dépenses.
 
-Les rôles ci-dessous reprennent la répartition du README (section 12) : **M1** cœur vmgit, **M2** Agent et gestion, **M3** infrastructure et CI, **M4** Server et interface web. Remplacer par les prénoms.
+**Qui parle :** **Bastien** (B), **Yanis** (Y), **Alexis** (A), **Eliott** (E). Bastien fait les démonstrations (il a développé et déployé la plateforme) ; les autres présentent l'architecture, les tests, les limites et le bilan IA. Chacun dit **avec ses propres mots ce qu'il a réellement fait** (scène 3) : le formateur peut comparer avec le dépôt.
 
-> **Règle d'or : on ne montre que ce qui marche vraiment.** Vignettes de commit, pull requests et CI de VM ne sont pas réalisés : on les cite dans les limites, on ne les montre pas. La console, la supervision, les modèles de VM, le stockage et les réseaux sont réels : on peut les montrer.
-
----
-
-## Avant le tournage
-
-| Fait | Vérification |
-|---|---|
-| ☐ | Le PC est allumé, `node-01` et `node-02` sont démarrés dans Hyper-V |
-| ☐ | Tunnel WireGuard actif : `wg show` sur le serveur montre les deux nœuds avec un *handshake* récent |
-| ☐ | Interface en ligne en HTTPS, les deux nœuds sont **en ligne** dans Administration → Nœuds |
-| ☐ | Une VM de démo propre sur `node-01`, créée depuis le modèle **Ubuntu 24.04** (bouton « Nouvelle VM »), avec un `main` contenant au moins 2 commits, **éteinte** |
-| ☐ | Mémoire libre sur le PC : `node-01` (6 Go) et `node-02` (4 Go) démarrés, VM de démo à 1 Go |
-| ☐ | Rien de la VM de démo sur `node-02` (pour montrer le push) |
-| ☐ | Tag **`demo-propre`** posé sur le dépôt Git (`git tag demo-propre && git push origin demo-propre`) |
-| ☐ | Trois comptes prêts : un **admin**, un **développeur**, un **lecteur**, avec le TOTP sur un téléphone à l'écran |
-| ☐ | Terminal SSH ouvert sur `node-01`, police agrandie (≥ 16 pt), historique vidé |
-| ☐ | Navigateur en plein écran, zoom 125 %, onglets inutiles fermés, notifications coupées |
-| ☐ | `pytest` lancé une fois avant, pour connaître le nombre de tests et la durée |
-| ☐ | Bilan IA rempli (README, section 13) : les chiffres à dire sont prêts |
-
-Remise à zéro entre deux prises : `vmgit checkout main --force` sur la VM de démo, et suppression de la VM et de son dépôt sur `node-02`.
+> **Règle d'or : on ne montre que ce qui marche vraiment.** Vignettes de commit, pull requests et CI de VM ne sont pas réalisées : on les cite dans les limites, on ne les montre pas.
 
 ---
 
-## Déroulé (15 min)
+## 1. Préparation (avant d'enregistrer)
 
-| # | Temps | Qui | Écran | Ce qu'on dit / ce qu'on fait |
+| ✓ | Quoi | Comment |
+|---|---|---|
+| ☐ | PC allumé, `node-01` et `node-02` démarrés | Hyper-V, ou `Start-VM node-01, node-02` (PowerShell) ; attendre ~1 min |
+| ☐ | Les deux nœuds **en ligne** | Interface → Administration → onglet **Nœuds** : deux nœuds « en ligne » |
+| ☐ | Modèle Ubuntu présent sur `node-01` | Interface → **Modèles de VM** : « Ubuntu Server 24.04 » sur node-01 et node-02 |
+| ☐ | **Rien** qui s'appelle `demo-web` sur les deux nœuds | Sinon le supprimer (voir « Remise à zéro ») |
+| ☐ | Deux comptes prêts : `bastien` (**admin**) et `yanis` (**lecteur**), TOTP sur un téléphone | `eliott` n'est pas activé : pas nécessaire pour la vidéo |
+| ☐ | Deux navigateurs : un normal (admin), une **fenêtre privée** (lecteur, pour l'erreur 2) | Plein écran, zoom 125 %, notifications coupées |
+| ☐ | Un terminal agrandi (police ≥ 16 pt) sur un nœud, avec le dépôt | Pour `pytest` (scène 9) |
+| ☐ | README à jour : sections 12 (contributions) et 13 (bilan IA) remplies | Les scènes 3 et 11 les affichent |
+| ☐ | Tag **`demo-propre`** posé juste avant le tournage | `git tag demo-propre && git push origin demo-propre` |
+
+Adresse de l'interface : **https://vmhub.145-241-168-34.sslip.io** (serveur public, sans KVM ; les VM tournent sur node-01 et node-02).
+
+---
+
+## 2. Vue d'ensemble (≈ 14 min 30)
+
+| # | Temps | Qui | Partie | À l'écran |
 |---|---|---|---|---|
-| 1 | 0:00 – 1:00 | M1 | README, titre | **Le concept** : « Git pour les machines virtuelles ». On versionne l'état complet d'une VM : commit, branche, checkout, diff, push vers un autre hyperviseur. Cas d'usage : TP d'étudiants, tests de mises à jour risquées. |
-| 2 | 1:00 – 2:30 | M3 | Schéma de déploiement (README, section 3) | **Architecture** : serveur Oracle public (Caddy + VMHub Server, sans KVM) ; PC sous Hyper-V avec `node-01` et `node-02` en KVM imbriqué ; tunnel WireGuard ouvert depuis le PC ; Server ↔ Agents en TLS mutuel. Rien n'est exposé côté PC. |
-| 3 | 2:30 – 3:15 | M4 | Schéma logique | Un seul cœur, la bibliothèque `vmhub` : l'Agent l'expose, `vmgit` l'appelle en local. Ce qui est réutilisé (libvirt, qemu-img, libguestfs) et ce qui est développé. Montrer la légende « pointillés = non réalisé ». |
-| 4 | 3:15 – 4:00 | Chacun, 10 s | Tableau « Équipe » | **Répartition des tâches** : chacun dit son module en une phrase. Montrer le tableau GitHub Projects et quelques PR fusionnées. |
-| 5 | 4:00 – 5:00 | M4 | Navigateur | **Connexion** du compte admin : mot de passe puis code TOTP. Tableau de bord : deux nœuds en ligne, **supervision en direct** (CPU, RAM, disque, graphique sur la page d'un nœud). **Nouvelle VM** depuis le modèle Ubuntu : prête et versionnée en une dizaine de secondes. Administration → Nœuds : empreinte du certificat de chaque Agent. |
-| 6 | 5:00 – 6:30 | M1 | Onglet Versions + terminal `node-01` | **Versioning** : `vmgit log --graph`, créer la branche `test-casse`, faire basculer la VM dessus, la démarrer et la « casser » depuis l'onglet **Console** du navigateur (suppression d'un fichier de configuration), l'arrêter, commit. Le graphe se met à jour dans l'interface. |
-| 7 | 6:30 – 7:30 | M1 | Onglet Versions | **Diff** entre `main` et `test-casse` : fichiers ajoutés / modifiés / supprimés lus dans le disque avec libguestfs, diff texte du fichier de configuration. Puis `checkout main` : la VM est réparée, le **chrono** affiche la durée. |
-| 8 | 7:30 – 9:00 | M2 + M4 | Navigateur + terminal | **Erreur volontaire 1** : modifier la VM sans commit, puis `checkout main` → **refusé** (« la VM a des changements non commités »). Montrer la ligne `refusé` dans le journal d'audit de la VM. **Erreur volontaire 2** : se connecter en **lecteur** et tenter de supprimer une branche → **refusé** (« rôle insuffisant »), ligne visible dans Administration → Journal d'audit avec l'IP et le compte. Conclure : l'erreur est détectée, expliquée à l'utilisateur et tracée. |
-| 9 | 9:00 – 10:30 | M2 | Navigateur + `node-02` | **Multi-hyperviseur** : **push** de `main` de `node-01` vers `node-02` (seules les couches qcow2 manquantes partent), démarrage de la VM sur `node-02`. **Fork** instantané d'une VM (*linked clone*). Stockage et réseaux : liste des pools et réseaux des deux nœuds, création d'un réseau NAT (journalisée). |
-| 10 | 10:30 – 11:30 | M3 | Terminal + GitHub Actions | **Tests** : `pytest` (nombre de tests, durée), la CI GitHub verte avec le test libvirt réel. Montrer un test d'erreur (référence corrompue dans `.vmgit/` détectée — `test_reference_corrompue` ; jeton d'enrôlement à usage unique — `test_jeton_usage_unique_et_lie_au_noeud`). Résultat du scan des secrets (README, section 8). |
-| 11 | 11:30 – 13:00 | Chacun, ~20 s | README, section 10 | **Difficultés et limites** : pas de KVM chez Oracle (d'où l'architecture Server / Agents) ; KVM imbriqué dans Hyper-V ; dates du diff à la nanoseconde (#65) ; VM poussée qui perd son réseau (#63 : l'adresse MAC est maintenant gardée quand la VM change de nœud, et les VM créées depuis un modèle ont un réseau indépendant de la MAC) ; libguestfs bloqué par l'isolation systemd de l'Agent (#71). Ce qui n'est pas fait : vignettes, PR et CI de VM, pas de `merge`. Dire honnêtement ce qui manque. |
-| 12 | 13:00 – 14:30 | Chacun, ~20 s | README, section 13 + `docs/journal-ia.md` | **IA** : outils et modèles utilisés par chacun, à quoi ils ont servi, agents et sous-agents, tokens, **dépenses réelles et estimées**, total du groupe. Un exemple où l'IA s'est trompée et comment on l'a repéré. |
-| 13 | 14:30 – 15:00 | M1 | Tableau de bord | Conclusion en une phrase, lien du dépôt. |
-
-Prévoir **30 secondes de marge** : si une étape déborde, raccourcir la 9 (stockage et réseaux) ou la 4.
+| 1 | 0:00 – 0:50 | B | Présentation du projet | README (titre, section 1) |
+| 2 | 0:50 – 2:20 | A | Architecture | README section 3 (schémas) |
+| 3 | 2:20 – 3:20 | Tous | Composants réutilisés / développés, qui a fait quoi | README sections 5 et 12, GitHub (PR, tableau) |
+| 4 | 3:20 – 4:20 | B | Démo 1 : connexion, tableau de bord, supervision | Navigateur |
+| 5 | 4:20 – 5:40 | B | Démo 2 : créer une VM, s'y connecter par la console | Navigateur |
+| 6 | 5:40 – 7:40 | B | Démo 3 : versioning (commit, branche, casse, diff, retour) | Navigateur |
+| 7 | 7:40 – 9:00 | B + Y | **Erreurs volontaires** et leur prise en charge | Navigateur (admin + fenêtre privée) |
+| 8 | 9:00 – 10:30 | B | Démo 4 : multi-hyperviseur (push, fork), stockage, réseaux | Navigateur |
+| 9 | 10:30 – 11:30 | Y | Tests | Terminal + GitHub Actions |
+| 10 | 11:30 – 12:50 | E puis tous | Difficultés et limites | README section 10 |
+| 11 | 12:50 – 14:10 | Chacun | IA et dépenses | README section 13, `docs/journal-ia.md` |
+| 12 | 14:10 – 14:30 | B | Conclusion | Tableau de bord |
 
 ---
 
-## Conseils de tournage
+## 3. Déroulé détaillé
 
-- Enregistrer **par séquence** (une prise par ligne du tableau), puis monter : une erreur ne fait pas tout recommencer.
-- Les opérations longues (push, diff) peuvent être **accélérées au montage**, en le signalant à l'écran (« ×4 »).
-- Ne jamais montrer à l'écran : le fichier `server.env` du serveur, une clé WireGuard, un lien d'activation ou un jeton d'enrôlement en clair, l'IP publique du PC. Flouter si besoin.
-- Après le tournage : vérifier que la vidéo fait **moins de 15 minutes**, que chaque membre parle, et que l'erreur volontaire est bien visible.
+### Scène 1 — Présentation du projet · Bastien · 0:50
+
+**À l'écran :** README, titre et section 1.
+
+**À dire :**
+- « VMHub, c'est **Git pour les machines virtuelles**, sur KVM : on fait des commits de l'état complet d'une VM, des branches, des retours en arrière, des diff de fichiers, et on pousse une VM vers un autre hyperviseur. »
+- « C'est le **parcours A** : une plateforme de gestion avec authentification, inventaire, création, démarrage, arrêt, suppression, stockage, réseaux et snapshots — nos snapshots, ce sont les commits. »
+- Cas d'usage : un TP d'étudiants qu'on remet à zéro en une seconde ; tester une mise à jour risquée sur une branche.
+
+### Scène 3 — Réutilisé / développé, répartition · tous · 1:00
+
+**À l'écran :** README section 5 (tableau « Réutilisé / Développé »), puis section 12, puis la liste des pull requests fusionnées sur GitHub.
+
+**À dire :**
+- **Réutilisé** : KVM/QEMU, libvirt, qemu-img, libguestfs, images cloud Ubuntu/Debian et cloud-init, noVNC, FastAPI.
+- **Développé** : le format de dépôt `.vmgit/` et `vmgit`, le Server, l'Agent, l'enrôlement et le TLS mutuel, les remotes (push, pull, clone, fork), l'interface, la supervision, la création de VM.
+- **Chacun (≈ 10 s)** : « Moi, j'ai … » — ce qu'il a **réellement** fait (comme écrit dans la section 12).
+
+### Scène 4 — Démo 1 : connexion, tableau de bord, supervision · Bastien · 1:00
+
+**Actions :**
+1. Ouvrir l'adresse de l'interface → page de connexion.
+2. Se connecter avec `bastien` + mot de passe → page **MFA** → saisir le code TOTP du téléphone.
+3. Arriver sur **Datacenter** : les deux nœuds **en ligne**, leurs VM, CPU / RAM / disque.
+4. Cliquer sur **node-01** → onglet **Résumé** : graphiques de supervision **en direct** (mis à jour toutes les 10 s).
+5. Cliquer sur **Administration** → onglet **Nœuds** : l'empreinte du certificat de chaque Agent.
+
+**À dire :** « Mot de passe puis code à usage unique : le MFA est obligatoire pour tous les comptes. Les mesures viennent des Agents, à travers le tunnel. »
+
+### Scène 5 — Démo 2 : créer une VM et s'y connecter · Bastien · 1:20
+
+**Actions :**
+1. Cliquer **Nouvelle VM**.
+2. Nom : `demo-web` · Nœud : `node-01` · Modèle : **Ubuntu Server 24.04**.
+3. Montrer la ligne **« Compte de connexion : ubuntu »** sous le modèle.
+4. Ressources `1 vCPU · 1 Go`, disque `10`, réseau `default`.
+5. **Mot de passe** (obligatoire) + confirmation. *Mot de passe à préparer, ex. `Demo-2026!`.* Laisser « Démarrer la VM après la création » coché.
+6. **Créer la VM** → message « créée et versionnée (commit …), démarrée » en une dizaine de secondes.
+7. Onglet **Résumé** : état « en marche », **Compte : ubuntu**, l'**adresse IP** apparaît en quelques secondes.
+8. Onglet **Console** : attendre l'invite `login:`, cliquer dans l'écran, taper `ubuntu` + Entrée.
+9. Dans le champ **« Texte à taper dans la VM »**, coller le mot de passe, « Entrée à la fin » coché → **Taper** → on est connecté.
+
+**À dire :**
+- « La VM est créée depuis une image cloud officielle dont on vérifie l'empreinte ; cloud-init règle le nom, le réseau et le mot de passe. Elle est **versionnée dès sa création** : son premier commit existe déjà. »
+- « La VM est en clavier américain : ce champ envoie les caractères tels quels, quel que soit notre clavier AZERTY. »
+
+### Scène 6 — Démo 3 : versioning · Bastien · 2:00
+
+**Actions :**
+1. Dans la console : `echo site=ok | sudo tee /etc/demo.conf` + Entrée.
+2. Bouton **Commit** → message `Configuration du site` → **Commiter** (commit **à chaud** : la VM ne s'arrête pas).
+3. **Arrêter** la VM (bouton en haut).
+4. Onglet **Branches** → **Nouvelle branche** → nom `test-casse` → **Créer la branche** → bouton **Checkout** sur `test-casse`.
+5. **Démarrer** → **Console** : se reconnecter (`ubuntu`, mot de passe par le champ) puis taper  
+   `sudo rm /etc/demo.conf; echo pirate | sudo tee /etc/casse.txt` + Entrée.
+6. **Commit** → message `On casse tout` → **Commiter**.
+7. Onglet **Versions** : le **graphe** montre `main` et `test-casse`. Cliquer sur le commit **« On casse tout »** → à droite, la chaîne qcow2 puis le **diff** calculé par libguestfs : `/etc/demo.conf` **supprimé**, `/etc/casse.txt` **ajouté**.
+8. Cliquer sur le commit **« Configuration du site »** → dans le diff, `/etc/shadow` apparaît **« contenu masqué »**.
+9. **Arrêter** → menu des branches (en haut de l'onglet Versions) → **main** → le checkout prend une fraction de seconde (chrono « Dernier checkout »).
+10. **Démarrer** → Console → `cat /etc/demo.conf` → `site=ok` : la VM est réparée.
+
+**À dire :**
+- « Un commit fige le disque en lecture seule et pose un disque de travail par-dessus : rien n'est copié. »
+- « Le diff lit les fichiers **dans** les disques, sans démarrer la VM. Les fichiers sensibles — mots de passe hachés, clés privées — sont signalés mais leur contenu n'est jamais affiché. »
+- « Revenir sur `main` répare la VM en une fraction de seconde. »
+
+### Scène 7 — Erreurs volontaires · Bastien puis Yanis · 1:20
+
+**Erreur 1 — checkout avec des changements non commités (Bastien) :**
+1. VM `demo-web` en marche sur `main` : dans la console, `echo test | sudo tee /etc/essai.txt`.
+2. **Arrêter** → le bandeau orange « **Changements non commités** » apparaît.
+3. Onglet **Branches** → **Checkout** sur `test-casse` → fenêtre **« Checkout refusé »** avec le message du serveur (« la VM a des changements non commités… »).
+4. **Annuler**. Onglet **Journal** de la VM : la ligne **`checkout` · `refusé`** avec la raison.
+
+**À dire :** « Comme Git, on refuse de perdre du travail. Forcer est possible mais réservé, et c'est journalisé. »
+
+**Erreur 2 — droits insuffisants (Yanis) :**
+1. Fenêtre privée : se connecter avec `yanis` (**lecteur**) + TOTP.
+2. Ouvrir `demo-web` → **Supprimer** → taper le nom → **Supprimer définitivement** → refus : « Le rôle Lecteur ne permet pas cette action (… requis) ».
+3. Retour dans la fenêtre admin : **Administration** → **Journal d'audit** → la ligne **`vm.suppression` · `refusé` · `yanis`**, avec l'heure et l'adresse IP.
+
+**À dire (Yanis) :** « Trois rôles : lecteur, développeur, admin. Le serveur vérifie le rôle à chaque action, l'interface ne fait qu'afficher. Chaque refus est tracé. »
+
+### Scène 8 — Démo 4 : multi-hyperviseur, stockage, réseaux · Bastien · 1:30
+
+**Actions :**
+1. Sur `demo-web` (arrêtée) : si le bandeau orange est là, **Commit** (`Essai`).
+2. Bouton **Push** → Destination `node-02`, branche `main` → **Envoyer** → message : nombre de **couches envoyées** et taille.
+3. Dans l'arborescence, **node-02** → `demo-web` → **Démarrer** → onglet **Résumé** : l'IP apparaît (même adresse MAC : la VM garde son réseau).
+4. Retour sur `demo-web` de **node-01** → **Fork** → `demo-web-copie` → **Créer le fork** → créée **instantanément**, sans copie de disque.
+5. **node-01** → onglet **Réseaux** → **Nouveau réseau** → Nom `demo-net`, Mode NAT, Sous-réseau `10.50.0.0/24` → **Créer le réseau** ; onglet **Stockage** : les pools.
+
+**À dire :**
+- « Comme `git push` : seules les couches absentes de la destination partent, relayées par le Server entre les deux Agents. Un second push après un petit commit n'envoie qu'une couche de quelques Mo. »
+- « Le fork partage les disques figés : c'est un *linked clone*, quasi gratuit. Il reçoit une nouvelle adresse MAC, donc sa propre IP. »
+
+*(Le push du premier envoi prend ~1 min : l'accélérer au montage, en l'indiquant à l'écran.)*
+
+### Scène 11 — IA et dépenses · chacun ≈ 20 s · 1:20
+
+**À l'écran :** README section 13, puis `docs/journal-ia.md`.
+
+**Chacun dit :** son outil et son modèle, à quoi il lui a servi, s'il a utilisé des agents ou sous-agents, les tokens (« non disponible » si l'outil ne les affiche pas), ce qu'il a dépensé.
+
+- **Bastien** : Claude Code, modèle Claude Opus 5.5 (Claude Pro, 24 €) — développement, tests, administration, déploiement, documentation ; pas de sous-agent ; tokens non disponibles ; sessions détaillées dans le journal.
+- **Yanis** : Claude Pro, 24 €. · **Alexis** : Claude Pro, 24 €. · **Eliott** : ChatGPT, 24 €. *(Chacun précise à quoi il l'a utilisé.)*
+- **Total du groupe : 96 € réels**, sans double comptage (quatre abonnements individuels).
+- **Un exemple où l'IA s'est trompée** (Bastien) : les tests écrits avec l'IA passaient dans la CI, mais celle-ci tourne en root ; c'est en testant sur les vrais nœuds qu'on a vu que le commit à chaud échouait sous le compte de service. On ne se fie pas aux tests seuls.
+
+### Scène 12 — Conclusion · Bastien · 0:20
+
+**À l'écran :** tableau de bord.
+
+**À dire :** « VMHub versionne de vraies VM KVM sur deux hyperviseurs, avec une interface sécurisée et tout tracé. Le code, les tests, la documentation et ce bilan sont dans le dépôt. Merci. »
+
+---
+
+## 4. Remise à zéro entre deux prises
+
+Dans l'interface (admin) :
+1. Supprimer `demo-web` sur **node-01** et sur **node-02**, et `demo-web-copie` (bouton **Supprimer**, taper le nom).
+
+Sur `node-01` (le réseau ne se supprime pas depuis l'interface) :
+
+```bash
+sudo virsh net-destroy demo-net
+```
+
+```bash
+sudo virsh net-undefine demo-net
+```
+
+---
+
+## 5. Plan B
+
+| Problème | Que faire |
+|---|---|
+| Un nœud « injoignable » | Vérifier qu'il est démarré dans Hyper-V, attendre 1 min, recharger la page |
+| L'IP n'apparaît pas dans Résumé | Attendre 10–20 s (premier démarrage, cloud-init), elle est relevée toutes les 10 s |
+| `login incorrect` dans la console | Taper le mot de passe dans le champ « Texte à taper dans la VM », pas au clavier |
+| Push trop long | Couper au montage (« ×4 » à l'écran) |
+| Une prise ratée | Recommencer **seulement cette scène** (les scènes s'enregistrent séparément) |
+
+## 6. Conseils de tournage
+
+- Enregistrer **scène par scène**, puis monter.
+- Ne jamais montrer : un mot de passe en clair, le fichier `server.env`, une clé WireGuard, un lien d'activation ou un jeton d'enrôlement, l'adresse IP publique du PC. Flouter si besoin.
+- Après le montage : **moins de 15 minutes**, **chaque membre parle**, l'**erreur volontaire** est bien visible.
