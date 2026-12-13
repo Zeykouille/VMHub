@@ -741,6 +741,7 @@ Les refus ont la même forme, avec `"result":"refusé"` et la raison (`"reason":
 | `test_console.py` | Console : relais navigateur → Server → Agent (TLS mutuel réel) → VNC, refus (sans session, rôle Lecteur, autre origine), VNC injoignable |
 | `test_diff_sensible.py` | Fichiers sensibles (`/etc/shadow`, clés privées) : le diff signale le changement sans jamais montrer le contenu |
 | `test_passwords.py` | Mot de passe des VM : hachage SHA-512 crypt, `/etc/shadow`, cloud-init, API |
+| `test_events.py` | Mises à jour en direct (SSE) : quels changements sont diffusés, et à qui |
 | `test_libvirt.py`, `test_diff.py`, `test_resources_libvirt.py` | Vrai libvirt et vrai système de fichiers (job dédié) |
 
 **Tests d'erreurs** : référence corrompue dans `.vmgit/`, chaîne qcow2 invalide, checkout refusé avec changements non commités, droits insuffisants (journalisés), Agent injoignable, jeton d'enrôlement réutilisé, client sans certificat, modèle dont l'empreinte ne correspond pas, sous-réseau qui chevauche un réseau existant, création de VM qui échoue sans rien laisser.
