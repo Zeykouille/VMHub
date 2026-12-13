@@ -121,7 +121,7 @@ Adresse de l'interface : **https://vmhub.145-241-168-34.sslip.io** (serveur publ
 **Introduction (Bastien) :** « Voici le cœur du projet : le versioning. On va faire exactement ce qu'on ferait avec Git sur du code, mais sur une machine virtuelle entière. On configure la VM, on enregistre cet état dans un commit, on crée une branche pour faire un essai, on casse tout volontairement… et on revient en arrière. »
 
 1. 🗣️ « D'abord, je configure notre serveur : je crée un fichier de configuration du site. »  
-   → Dans la console : `echo site=ok | sudo tee /etc/demo.conf` + Entrée.
+   → Dans la console : `echo site=ok | sudo tee /etc/demo.conf; sync` + Entrée. **Ne pas oublier `sync`** : il écrit le fichier sur le disque tout de suite, sinon le commit à chaud ne le contient pas (voir Plan B).
 2. 🗣️ « Cette VM fonctionne : je l'enregistre dans un commit. Le commit se fait à chaud, la VM ne s'arrête pas. Techniquement, son disque est figé en lecture seule, et un nouveau disque de travail est posé par-dessus : rien n'est copié. »  
    → Bouton **Commit** → message `Configuration du site` → **Commiter**.
 3. 🗣️ « Je veux maintenant tester quelque chose de risqué, sans abîmer cette version. J'arrête la VM… »  
@@ -130,7 +130,7 @@ Adresse de l'interface : **https://vmhub.145-241-168-34.sslip.io** (serveur publ
    → Onglet **Branches** → **Nouvelle branche** → nom `test-casse` → **Créer la branche** → bouton **Checkout** sur `test-casse`.
 5. 🗣️ « Je redémarre la VM sur cette branche, et je fais une grosse erreur : je supprime le fichier de configuration et je dépose un fichier pirate. »  
    → **Démarrer** → **Console** : se reconnecter (`ubuntu`, mot de passe par le champ) puis taper  
-   `sudo rm /etc/demo.conf; echo pirate | sudo tee /etc/casse.txt` + Entrée.
+   `sudo rm /etc/demo.conf; echo pirate | sudo tee /etc/casse.txt; sync` + Entrée.
 6. 🗣️ « J'enregistre ces dégâts dans un commit, pour pouvoir les examiner. »  
    → **Commit** → message `On casse tout` → **Commiter**.
 7. 🗣️ « Dans l'onglet Versions, le graphe montre les deux branches, main et test-casse, exactement comme un historique Git. Si je clique sur le commit « On casse tout », VMHub me montre ce qui a changé dans la VM, fichier par fichier : le fichier de configuration a été supprimé, le fichier pirate a été ajouté. Ce diff est calculé en lisant directement les disques, sans démarrer la VM. »  
@@ -255,6 +255,7 @@ sudo virsh net-undefine demo-net
 | Un nœud « injoignable » | Vérifier qu'il est démarré dans Hyper-V, attendre 1 min, recharger la page |
 | L'IP n'apparaît pas dans Résumé | Attendre 10–20 s (premier démarrage, cloud-init), elle est relevée toutes les 10 s |
 | `login incorrect` dans la console | Taper le mot de passe dans le champ « Texte à taper dans la VM », pas au clavier |
+| `rm: cannot remove '/etc/demo.conf'` (scène 6) ou diff vide | Le `sync` a été oublié avant le commit à chaud : la VM n'avait pas encore écrit le fichier sur son disque. Remettre à zéro et refaire la scène 6 avec `; sync` à la fin des commandes |
 | Push trop long | Couper au montage (« ×4 » à l'écran) |
 | Une prise ratée | Recommencer **seulement cette scène** (les scènes s'enregistrent séparément) |
 

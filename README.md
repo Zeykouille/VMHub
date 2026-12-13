@@ -770,6 +770,7 @@ Ces essais ont trouvé trois défauts invisibles pour la CI (qui tourne en root)
 - **Pas de `merge` de branches** : fusionner deux systèmes de fichiers de façon fiable est un problème quasi insoluble (`cherry-pick` de fichiers était prévu à la place, en V3).
 - Les **longues chaînes de commits** dégradent les performances disque ; `gc`, qui les fusionnerait, n'est pas réalisé.
 - **Non réalisés** : vignettes de commit, et tout le niveau V3 (pull requests, CI de VM, tests de chaos, `bisect`, hooks, `--with-ram`, rewind, `stash`, `cherry-pick`, `gc`, VM éphémères).
+- **Commit à chaud sans agent invité** : les modèles n'installent pas `qemu-guest-agent`, donc le système de fichiers n'est pas figé pendant le commit à chaud. Ce que la VM n'a pas encore écrit sur son disque (cache) n'est pas dans le commit : lancer `sync` dans la VM juste avant, ou commiter VM arrêtée.
 - **Pas de suivi de progression** des opérations longues (push d'une grosse VM, création) : l'interface attend la fin de l'appel.
 - Première version limitée à **un disque par VM**, au format qcow2.
 - Le diff ne prend en charge que les systèmes de fichiers lisibles par libguestfs.
