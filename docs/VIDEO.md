@@ -56,6 +56,17 @@ Adresse de l'interface : **https://vmhub.145-241-168-34.sslip.io** (serveur publ
 - « C'est le **parcours A** : une plateforme de gestion avec authentification, inventaire, création, démarrage, arrêt, suppression, stockage, réseaux et snapshots — nos snapshots, ce sont les commits. »
 - Cas d'usage : un TP d'étudiants qu'on remet à zéro en une seconde ; tester une mise à jour risquée sur une branche.
 
+### Scène 2 — Architecture · Alexis · 1:30
+
+**À l'écran :** README section 3, schéma de déploiement puis schéma logique.
+
+**À dire :**
+- Le **serveur Oracle** public n'a pas KVM : il héberge Caddy (HTTPS) et **VMHub Server** (interface, API, comptes, MFA, journal).
+- Les **hyperviseurs** `node-01` et `node-02` sont deux VM Hyper-V avec KVM imbriqué, chacune avec un **VMHub Agent**.
+- Un tunnel **WireGuard** relie les nœuds au serveur ; le Server et les Agents se parlent en **TLS mutuel** (certificats signés par notre autorité interne). Rien n'est exposé côté PC.
+- Une seule bibliothèque, `vmhub`, contient le cœur : l'Agent l'expose au Server, la commande `vmgit` l'utilise en local.
+- Un commit = une couche qcow2 figée ; une branche = un disque de travail posé sur cette chaîne.
+
 ### Scène 3 — Réutilisé / développé, répartition · tous · 1:00
 
 **À l'écran :** README section 5 (tableau « Réutilisé / Développé »), puis section 12, puis la liste des pull requests fusionnées sur GitHub.
