@@ -13,7 +13,7 @@
 | Bastien | Claude Pro | 1 mois (projet du 30 nov. au 13 déc.) | 24 € | réel |
 | Yanis | Claude Pro | 1 mois | 24 € | réel |
 | Alexis | Claude Pro | 1 mois | 24 € | réel |
-| Eliott | ChatGPT (OpenAI) | 1 mois | 24 € | réel |
+| Eliott | Claude Pro (Claude Opus 5.5) | 1 mois | 24 € | réel |
 
 ## Sessions
 

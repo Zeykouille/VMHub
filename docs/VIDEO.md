@@ -193,7 +193,7 @@ Adresse de l'interface : **https://vmhub.145-241-168-34.sslip.io** (serveur publ
 **Chacun dit :** son outil et son modèle, à quoi il lui a servi, s'il a utilisé des agents ou sous-agents, ce qu'il a dépensé.
 
 - **Bastien** : Claude Code, modèle Claude Opus 5.5 (Claude Pro, 24 €) — développement, tests, administration, déploiement, documentation ; pas de sous-agent ; sessions détaillées dans le journal.
-- **Yanis** : Claude Opus 5.5 (Claude Pro, 24 €). · **Alexis** : Claude Opus 5.5 (Claude Pro, 24 €). · **Eliott** : ChatGPT, 24 €. *(Chacun précise à quoi il l'a utilisé.)*
+- **Yanis** : Claude Opus 5.5 (Claude Pro, 24 €). · **Alexis** : Claude Opus 5.5 (Claude Pro, 24 €). · **Eliott** : Claude Opus 5.5 (Claude Pro, 24 €). *(Chacun précise à quoi il l'a utilisé.)*
 - **Total du groupe : 96 € réels**, sans double comptage (quatre abonnements individuels).
 - **Un exemple où l'IA s'est trompée** (Bastien) : les tests écrits avec l'IA passaient dans la CI, mais celle-ci tourne en root ; c'est en testant sur les vrais nœuds qu'on a vu que le commit à chaud échouait sous le compte de service. On ne se fie pas aux tests seuls.
 
