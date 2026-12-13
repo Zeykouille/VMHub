@@ -18,6 +18,12 @@ ExecStart=/opt/vmhub/venv/bin/vmhub-agent run
 Restart=on-failure
 RestartSec=3
 
+# Disques des VM : dès qu'une VM a tourné, libvirt laisse ses disques figés à libvirt-qemu. Pour un commit
+# à chaud, l'Agent doit en faire un lien physique (fs.protected_hardlinks) et les passer en lecture seule
+# (CAP_FOWNER), puis, VM arrêtée, réécrire leur en-tête pour les rattacher aux objets (CAP_DAC_OVERRIDE).
+# vmhub est déjà membre du groupe libvirt, qui donne bien plus que cela (définir une VM sur n'importe quel
+# fichier du nœud).
+AmbientCapabilities=CAP_FOWNER CAP_DAC_OVERRIDE
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

@@ -137,6 +137,23 @@ def test_fork_instantane(nodes):
         a.fork("web", "../evil", "main", "alice")
 
 
+def test_fork_lien_refuse_copie_les_disques(nodes, monkeypatch):
+    # disques figés laissés à libvirt-qemu après un démarrage : le noyau refuse le lien à l'Agent
+    import vmhub.versioned_vm as vv
+
+    def refuse(src, dst):
+        raise PermissionError(1, "Operation not permitted")
+
+    a, _, src = nodes
+    monkeypatch.setattr(vv.os, "link", refuse)
+    head = src.repo.head_commit()
+    a.fork("web", "web-copie", "main", "alice")
+    fork = a.vm("web-copie")
+    obj = fork.object_path(head)
+    assert obj.stat().st_ino != src.object_path(head).stat().st_ino and not obj.stat().st_mode & 0o222
+    assert contains(fork.active_disk(), 0x22, 1 << 20) and fork.fsck() == []
+
+
 # --------------------------------------------------------------------------- définition importée (#63)
 
 DOMAIN_WITH_MAC = """<domain type='kvm'><name>demo-web</name><uuid>0b9d1c1e-1111-2222-3333-444455556666</uuid>

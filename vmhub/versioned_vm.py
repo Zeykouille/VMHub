@@ -157,6 +157,10 @@ class VersionedVM:
         for obj in self.objects.glob("*.qcow2"):
             if os.path.samefile(obj, path):
                 return obj
+        marker = _copy_marker(path)  # commit à chaud fait par copie (lien physique refusé)
+        if marker.is_file():
+            obj = self.objects / marker.read_text(encoding="utf-8").strip()
+            return obj if obj.is_file() else None
         return None
 
     def _normalize(self) -> None:
@@ -187,6 +191,7 @@ class VersionedVM:
         for alias in self.worktree.glob(f"{self._label()}*.qcow2"):
             if alias != active and self._object_for(alias) is not None:
                 alias.unlink()
+                _copy_marker(alias).unlink(missing_ok=True)
         canonical = self.worktree / f"{self._label()}.qcow2"
         os.replace(active, canonical)
         pointer.unlink()
@@ -264,7 +269,8 @@ class VersionedVM:
             # À partir d'ici, la VM écrit dans `new` : l'ancien disque actif ne bouge plus.
             _atomic_pointer(self._pointer(), new.name)
             obj = self.objects / f"{uuid.uuid4().hex}.qcow2"
-            os.link(active, obj)  # même fichier, sans copie : il devient le disque figé du commit
+            if not link_or_copy(active, obj):  # même fichier, sans copie : il devient le disque figé du commit
+                _atomic_pointer(_copy_marker(active), obj.name)  # copie : _normalize retrouvera l'objet ainsi
             disks.freeze(obj)
             commit = self.repo.create_commit(message, author=author, disk=obj.name)
             extra["commit"] = commit.id[:8]
@@ -386,6 +392,31 @@ class VersionedVM:
             "fsck", "ok" if not problems else "problèmes", user=None, vm=self.repo.vm_name, problems=len(problems)
         )
         return problems
+
+
+def _copy_marker(disk: Path) -> Path:
+    return disk.with_name(disk.name + ".objet")
+
+
+def link_or_copy(src: Path, dst: Path) -> bool:
+    """Lien physique (aucune copie) ; à défaut, copie. Renvoie True si c'est un lien.
+
+    Pendant qu'une VM tourne, libvirt donne son disque à l'utilisateur de QEMU (libvirt-qemu) : le
+    noyau refuse alors un lien physique à l'Agent (`fs.protected_hardlinks`), sauf s'il a la
+    capacité CAP_FOWNER (donnée par deploy/vmhub-agent.service). Sans elle, le disque, qui ne
+    change plus (QEMU écrit désormais dans le nouveau), est copié.
+    """
+    try:
+        os.link(src, dst)
+        return True
+    except PermissionError:
+        tmp = dst.with_suffix(".part")
+        try:
+            shutil.copyfile(src, tmp)
+            os.replace(tmp, dst)
+        finally:
+            tmp.unlink(missing_ok=True)
+        return False
 
 
 def _atomic_pointer(path: Path, value: str) -> None:

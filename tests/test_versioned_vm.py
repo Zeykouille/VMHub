@@ -292,6 +292,24 @@ def test_commit_a_chaud(vmv):
     assert contains(vmv.active_disk(), 0x22, offset=1 << 20)
 
 
+def test_commit_a_chaud_lien_refuse_copie_le_disque(vmv, monkeypatch):
+    # disque de la VM en marche au nom de libvirt-qemu : le noyau refuse le lien physique à l'Agent
+    import vmhub.versioned_vm as vv
+
+    def refuse(src, dst):
+        raise PermissionError(1, "Operation not permitted")
+
+    vmv.start("alice")
+    write(vmv.active_disk(), 0x33)
+    monkeypatch.setattr(vv.os, "link", refuse)
+    c = vmv.commit("à chaud sans lien", "alice", live=True)
+    obj = vmv.object_path(c.id)
+    assert contains(obj, 0x33) and not list(vmv.objects.glob("*.part"))
+    vmv.stop("alice")
+    assert vmv.fsck() == [] and contains(vmv.active_disk(), 0x33)
+    assert not list(vmv.worktree.glob("*.objet"))  # repère de copie retiré à la remise en forme
+
+
 def test_commit_a_chaud_vm_arretee_fait_un_commit_normal(vmv):
     write(vmv.active_disk())
     c = vmv.commit("normal", "alice", live=True)
