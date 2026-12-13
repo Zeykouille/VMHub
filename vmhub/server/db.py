@@ -129,6 +129,11 @@ class Database:
         with self.connect() as conn:
             conn.execute(f"UPDATE users SET {cols} WHERE id = ?", (*fields.values(), user_id))
 
+    def delete_user(self, user_id: int) -> None:
+        """Supprime le compte ; ses sessions, jetons d'activation et codes de secours partent avec (cascade)."""
+        with self.connect() as conn:
+            conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+
     # ---- jetons d'activation (définir son mot de passe)
 
     def add_setup_token(self, user_id: int, token_hash: str, ttl: int) -> None:

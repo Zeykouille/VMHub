@@ -220,6 +220,25 @@ def install_admin(
         log(s, request, "admin.compte.reactivation", target=user["username"])
         return {"username": user["username"], "disabled": False}
 
+    @app.delete("/api/admin/users/{name}")
+    def delete_user(request: Request, name: str):
+        s, err = admin(request, "admin.compte.suppression")
+        if err:
+            return err
+        user = get_user(name)
+        if user is None:
+            return _error(404, "Compte inconnu.", "not_found")
+        if user["username"] == s["username"]:
+            return refuse(
+                s, request, "admin.compte.suppression", name, "Vous ne pouvez pas supprimer votre propre compte."
+            )
+        if is_last_admin(user):
+            return refuse(s, request, "admin.compte.suppression", name, "Impossible : c'est le dernier admin actif.")
+        db.delete_user(user["id"])  # ses sessions sont fermées par la même occasion
+        db.clear_failures(f"user:{user['username'].lower()}")
+        log(s, request, "admin.compte.suppression", target=user["username"], role=user["role"])
+        return {"username": user["username"], "deleted": True}
+
     @app.post("/api/admin/users/{name}/unblock")
     def unblock(request: Request, name: str):
         s, err = admin(request, "admin.compte.deblocage")

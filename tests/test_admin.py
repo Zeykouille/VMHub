@@ -165,3 +165,23 @@ def test_actions_journalisees(admin, settings):
     actions = [(e["action"], e.get("target")) for e in audit(settings)]
     assert ("admin.compte.creation", "carol") in actions and ("admin.compte.desactivation", "carol") in actions
     assert "/setup/" not in settings.audit_path.read_text()  # le lien d'activation n'est jamais journalisé
+
+
+def test_suppression_de_compte(admin, app, settings):
+    bob = client(app)
+    activate(bob, settings, username="bob", role="dev")
+    assert admin.delete("/api/admin/users/bob", headers=ORIGIN).status_code == 200
+    assert bob.get("/api/vms").status_code == 401  # ses sessions disparaissent avec le compte
+    assert bob.post("/login", data={"username": "bob", "password": PASSWORD}).status_code == 401
+    assert "bob" not in [u["username"] for u in admin.get("/api/admin/users").json()["users"]]
+    assert admin.delete("/api/admin/users/bob", headers=ORIGIN).status_code == 404
+    assert audit(settings)[-1]["action"] == "admin.compte.suppression"
+    # le nom est de nouveau libre
+    assert admin.post("/api/admin/users", json={"username": "bob", "role": "lecteur"}, headers=ORIGIN).status_code == 200
+
+
+def test_suppression_garde_fous(admin, app, settings):
+    assert admin.delete("/api/admin/users/chef", headers=ORIGIN).status_code == 409  # soi-même
+    dev = client(app)
+    activate(dev, settings, username="dev", role="dev")
+    assert dev.delete("/api/admin/users/chef", headers=ORIGIN).status_code == 403  # réservé aux admins
