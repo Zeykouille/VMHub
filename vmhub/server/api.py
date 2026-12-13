@@ -12,6 +12,7 @@ import asyncio
 import json
 import re
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -347,6 +348,44 @@ def install_api(
         s, err = auth(request, "dev", "tag.create", vm, node)
         return err or run(lambda: node_of(node).create_tag(vm, body.name, body.start, s["username"]))
 
+    # ------------------------------------------------------------------ progression des push / clone
+    # Un transfert en cours par VM source : l'interface interroge GET …/transfer pendant que POST …/push
+    # (ou …/clone) relaie les couches. L'état est en mémoire : il disparaît à la fin du transfert.
+    transfers: dict[tuple[str, str], dict] = {}
+
+    def tracked(kind: str, node: str, vm: str, destination: str, fn: Callable):
+        key = (node, vm)
+        if key in transfers:
+            raise OperationRefusedError(f"un transfert de « {vm} » est déjà en cours")
+        state = {"kind": kind, "destination": destination, "started": time.time(), "phase": "préparation"}
+        transfers[key] = state
+        try:
+            return fn(state)
+        finally:
+            transfers.pop(key, None)
+
+    @app.get(base + "/transfer")
+    def transfer_progress(request: Request, node: str, vm: str):
+        _, err = auth(request, "lecteur", "api.transfer", vm, node)
+        if err:
+            return err
+        state = transfers.get((node, vm))
+        if state is None:
+            return {"active": False}
+        out = {k: v for k, v in state.items() if k != "layer_file"}
+        done = state.get("bytes_done", 0)
+        layer_file = state.get("layer_file")
+        if layer_file:  # octets de la couche en cours déjà arrivés sur le Server (réception), ou toute la couche (envoi)
+            try:
+                got = Path(layer_file).stat().st_size
+            except OSError:
+                got = 0
+            out["layer_received"] = got
+        out["elapsed_s"] = round(time.time() - state["started"], 1)
+        out["active"] = True
+        out["bytes_done"] = done
+        return out
+
     @app.post(base + "/push")
     def push(request: Request, node: str, vm: str, body: PushIn):
         """Envoie une branche de la VM vers un autre nœud : seules les couches manquantes voyagent."""
@@ -359,14 +398,21 @@ def install_api(
                 raise OperationRefusedError("choisissez un autre nœud comme destination")
             if tmp_dir:
                 tmp_dir.mkdir(parents=True, exist_ok=True)
-            result = transfer(
-                node_of(node),
-                node_of(body.destination),
+            result = tracked(
+                "push",
+                node,
                 vm,
-                body.branch,
-                s["username"],
-                force=body.force,
-                tmp_dir=tmp_dir,
+                body.destination,
+                lambda state: transfer(
+                    node_of(node),
+                    node_of(body.destination),
+                    vm,
+                    body.branch,
+                    s["username"],
+                    force=body.force,
+                    tmp_dir=tmp_dir,
+                    progress=state,
+                ),
             )
             audit.write(
                 "push",
@@ -396,7 +442,15 @@ def install_api(
                 raise OperationRefusedError("choisissez un autre nœud comme destination (ou faites un fork)")
             if tmp_dir:
                 tmp_dir.mkdir(parents=True, exist_ok=True)
-            result = clone(node_of(node), node_of(body.destination), vm, s["username"], tmp_dir=tmp_dir)
+            result = tracked(
+                "clone",
+                node,
+                vm,
+                body.destination,
+                lambda state: clone(
+                    node_of(node), node_of(body.destination), vm, s["username"], tmp_dir=tmp_dir, progress=state
+                ),
+            )
             audit.write(
                 "clone",
                 "ok",

@@ -237,3 +237,27 @@ def test_clone_copie_branches_et_tags(nodes, tmp_path):
 
     with pytest.raises(OperationRefusedError, match="existe déjà"):
         clone(a, b, "web", "bob", tmp_dir=tmp_path)
+
+
+def test_progression_tenue_a_jour(nodes, tmp_path):
+    a, b, _ = nodes
+    vues = []
+
+    class Suivi(dict):
+        def update(self, *args, **kw):
+            super().update(*args, **kw)
+            vues.append(dict(self))
+
+    p = Suivi()
+    r = transfer(a, b, "web", "main", "alice", tmp_dir=tmp_path, progress=p)
+    phases = [v["phase"] for v in vues]
+    assert phases[0] == "préparation" and phases[-1] == "finalisation"
+    assert "réception" in phases and "envoi" in phases
+    assert p["layers_total"] == 3 and p["layer_index"] == 3
+    assert p["bytes_done"] == p["bytes_total"] == r["bytes_sent"]
+    # pendant la réception, le fichier de la couche en cours est indiqué (l'API en lit la taille)
+    assert all(v["layer_file"] for v in vues if v["phase"] == "réception")
+    # déjà à jour : aucune couche à envoyer
+    p = {}
+    transfer(a, b, "web", "main", "alice", tmp_dir=tmp_path, progress=p)
+    assert p["layers_total"] == 0 and p["bytes_total"] == 0
