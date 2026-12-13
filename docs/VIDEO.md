@@ -22,7 +22,7 @@ Un texte par personne (format Word) est généré à partir de ce script : le sc
 | ☐ | Rien qui s'appelle demo-web sur les deux nœuds | Sinon le supprimer (voir « Remise à zéro ») |
 | ☐ | Comptes bastien (admin) et yanis (lecteur) prêts | Codes TOTP sur les téléphones |
 | ☐ | Deux navigateurs | Un normal (admin) et une fenêtre privée (lecteur, pour l'erreur 2) ; plein écran, zoom 125 %, notifications coupées |
-| ☐ | Un terminal agrandi (police ≥ 16 pt) avec le dépôt | Pour pytest (scène 12) |
+| ☐ | Un terminal agrandi (police ≥ 16 pt) connecté à node-01 | ssh bastien@<IP de node-01> (IP : (Get-VMNetworkAdapter -VMName node-01).IPAddresses dans PowerShell), puis cd ~/vmhub-tests. Pour la scène 12 |
 | ☐ | Mot de passe de démonstration prêt | Ex. Demo-2026! : il est visible à l'écran dans la console |
 | ☐ | Tag demo-propre posé juste avant le tournage | git fetch origin && git tag demo-propre origin/main && git push origin demo-propre |
 
@@ -183,27 +183,27 @@ Scènes par personne : Bastien 6, Alexis 3, Yanis 4, Eliott 3.
 
 🗣️ « D'abord, je configure notre serveur : je crée un fichier de configuration du site. »
 
-→ Dans la console, taper : echo site=ok | sudo tee /etc/demo.conf; sync  puis Entrée. Ne pas oublier « ; sync » : sans lui, le fichier n'est pas encore sur le disque et le commit à chaud ne le contient pas.
+→ Dans la console, taper : echo site=ok | sudo tee /etc/demo.conf  puis Entrée.
 
-🗣️ « Cette VM fonctionne : je l'enregistre dans un commit. Le commit se fait à chaud, la VM ne s'arrête pas. Techniquement, son disque est figé en lecture seule, et un nouveau disque de travail est posé par-dessus : rien n'est copié. »
+🗣️ « Cette version fonctionne : je vais l'enregistrer dans un commit. J'arrête d'abord la VM, pour que tout ce qu'elle a en mémoire soit bien écrit sur son disque. »
+
+→ Cliquer sur « Arrêter » (en haut) et attendre que l'état passe à « arrêtée ».
+
+🗣️ « Je fais le commit. Techniquement, le disque est figé en lecture seule, et un nouveau disque de travail est posé par-dessus : rien n'est copié, c'est instantané. »
 
 → Bouton Commit, message « Configuration du site », cliquer sur « Commiter ».
 
-🗣️ « Je veux maintenant tester quelque chose de risqué, sans abîmer cette version. J'arrête la VM… »
+🗣️ « Je veux maintenant tester quelque chose de risqué, sans abîmer cette version. Je crée une branche, test-casse, et je bascule dessus. Comme avec Git, la branche main reste intacte. »
 
-→ Cliquer sur « Arrêter » (en haut).
-
-🗣️ « … et je crée une branche, test-casse, sur laquelle je bascule. Comme avec Git, la branche main reste intacte. »
-
-→ Onglet Branches : « Nouvelle branche », nom test-casse, « Créer la branche », puis « Checkout » sur test-casse.
+→ Onglet Branches (dans les onglets de la VM) : « Nouvelle branche », nom test-casse, « Créer la branche ». Puis, sur la ligne test-casse de la liste, bouton « Checkout ».
 
 🗣️ « Je redémarre la VM sur cette branche, et je fais une grosse erreur : je supprime le fichier de configuration et je dépose un fichier pirate. »
 
-→ « Démarrer », onglet Console : se reconnecter (ubuntu, mot de passe par le champ), puis taper : sudo rm /etc/demo.conf; echo pirate | sudo tee /etc/casse.txt; sync  puis Entrée.
+→ « Démarrer », onglet Console : se reconnecter (ubuntu, mot de passe par le champ), puis taper : sudo rm /etc/demo.conf; echo pirate | sudo tee /etc/casse.txt  puis Entrée.
 
-🗣️ « J'enregistre ces dégâts dans un commit, pour pouvoir les examiner. »
+🗣️ « J'arrête la VM et j'enregistre ces dégâts dans un commit, pour pouvoir les examiner. »
 
-→ Commit, message « On casse tout », « Commiter ».
+→ « Arrêter », attendre « arrêtée », puis Commit, message « On casse tout », « Commiter ».
 
 🗣️ « Dans l'onglet Versions, le graphe montre les deux branches, main et test-casse, exactement comme un historique Git. Si je clique sur le commit « On casse tout », VMHub me montre ce qui a changé dans la VM, fichier par fichier : le fichier de configuration a été supprimé, le fichier pirate a été ajouté. Ce diff est calculé en lisant directement les disques, sans démarrer la VM. »
 
@@ -213,13 +213,13 @@ Scènes par personne : Bastien 6, Alexis 3, Yanis 4, Eliott 3.
 
 → Cliquer sur le commit « Configuration du site » : /etc/shadow apparaît « contenu masqué ».
 
-🗣️ « Maintenant, je répare tout. J'arrête la VM et je reviens sur la branche main. Regardez le chronomètre : le retour en arrière prend une fraction de seconde. »
+🗣️ « Maintenant, je répare tout : je reviens sur la branche main. Regardez le chronomètre : le retour en arrière prend une fraction de seconde. »
 
-→ « Arrêter », menu des branches en haut de l'onglet Versions, choisir main. Montrer le chrono « Dernier checkout ».
+→ La VM est déjà arrêtée. Menu des branches en haut de l'onglet Versions, choisir main. Montrer le chrono « Dernier checkout ».
 
 🗣️ « Je redémarre et je vérifie : le fichier de configuration est revenu. La VM est réparée, comme si l'erreur n'avait jamais eu lieu. »
 
-→ « Démarrer », Console : cat /etc/demo.conf  affiche site=ok.
+→ « Démarrer », Console : se reconnecter, puis cat /etc/demo.conf  affiche site=ok.
 
 ### Scène 8 — Erreur volontaire 1 : changements non commités · Bastien · 0:40
 
@@ -263,9 +263,9 @@ Scènes par personne : Bastien 6, Alexis 3, Yanis 4, Eliott 3.
 
 🗣️ « Jusqu'ici, tout se passait sur un seul hyperviseur. Mais comme Git a ses dépôts distants, VMHub peut envoyer une VM d'un hyperviseur à un autre. On va pousser demo-web de node-01 vers node-02, puis en faire une copie instantanée. »
 
-🗣️ « Avant d'envoyer la VM, on enregistre les derniers changements dans un commit. »
+🗣️ « Avant d'envoyer la VM, on enregistre dans un commit le changement laissé par l'erreur précédente : seul ce qui est commité part. »
 
-→ Sur demo-web (arrêtée) : si le bandeau orange est là, Commit avec le message « Essai ».
+→ Sur demo-web de node-01 (arrêtée, avec le bandeau orange laissé par l'erreur 1) : Commit, message « Essai », « Commiter ».
 
 🗣️ « On fait un push vers node-02. Comme git push, seules les couches de disque qui manquent sur la destination sont envoyées, et c'est le serveur qui les relaie d'un Agent à l'autre. Le message indique combien de couches sont parties et leur taille. »
 
@@ -293,9 +293,9 @@ Scènes par personne : Bastien 6, Alexis 3, Yanis 4, Eliott 3.
 
 🗣️ « Une démonstration, c'est bien, mais il faut aussi prouver que le code est fiable. Voici comment on l'a testé. »
 
-🗣️ « Je lance la suite de tests : 238 tests, qui couvrent le cœur vmgit, l'API, les droits, et surtout les cas d'erreur. 232 passent ici ; les 6 autres demandent un vrai KVM et tournent dans la CI. »
+🗣️ « Je lance la suite de tests : 240 tests, qui couvrent le cœur vmgit, l'API, les droits, et surtout les cas d'erreur. 234 passent ici ; les 6 autres demandent un vrai libvirt et tournent dans un job dédié de la CI. »
 
-→ Terminal : pytest -q (≈ 1 min 30, accélérer au montage) : 232 réussis, 6 ignorés.
+→ Terminal connecté à node-01 : cd ~/vmhub-tests && .venv/bin/pytest -q  (≈ 1 min 30, accélérer au montage) : 234 réussis, 6 ignorés.
 
 🗣️ « Voici un exemple de test d'erreur : on vérifie que le diff ne montre jamais le contenu d'un fichier sensible. »
 
@@ -329,7 +329,7 @@ Scènes par personne : Bastien 6, Alexis 3, Yanis 4, Eliott 3.
 
 🗣️ « Passons aux limites. Il n'y a pas de merge de branches, et les vignettes de commit, les pull requests et la CI de VM n'ont pas été réalisées. »
 
-🗣️ « Le commit à chaud ne fige pas le système de fichiers de la VM : il faut lancer sync juste avant. Une VM n'a qu'un seul disque, et sa création copie entièrement le modèle. »
+🗣️ « Le commit à chaud ne fige pas le système de fichiers de la VM : pour un commit fiable, on arrête la VM avant. Une VM n'a qu'un seul disque, et sa création copie entièrement le modèle. »
 
 🗣️ « Nos deux nœuds sont sur le même PC : on démontre le multi-hyperviseur, pas la haute disponibilité. Enfin, la console ne se redimensionne pas, et un fork garde le nom de machine de sa VM d'origine. »
 
@@ -385,7 +385,7 @@ sudo virsh net-undefine demo-net
 | Un nœud « injoignable » | Vérifier qu'il est démarré dans Hyper-V, attendre 1 min, recharger la page |
 | L'IP n'apparaît pas dans Résumé | Attendre 10 à 20 s (premier démarrage, cloud-init) : elle est relevée toutes les 10 s |
 | « login incorrect » dans la console | Taper le mot de passe dans le champ « Texte à taper dans la VM », pas au clavier |
-| « rm: cannot remove '/etc/demo.conf' » (scène 7) ou diff vide | Le « ; sync » a été oublié avant le commit à chaud. Remettre à zéro et refaire la scène 7 |
+| « Checkout refusé » juste après un commit (scène 7) | Le commit a été fait VM allumée, ou pendant qu'elle s'arrêtait : l'arrêt a écrit sur le disque après le commit. Cliquer « Annuler », attendre « arrêtée », refaire un commit, puis le checkout. Pour une vidéo propre : remise à zéro et refaire la scène 7 |
 | Push trop long | Couper au montage (« ×4 » à l'écran) |
 | Une prise ratée | Recommencer seulement cette scène : les scènes s'enregistrent séparément |
 
