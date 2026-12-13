@@ -729,7 +729,7 @@ Les refus ont la même forme, avec `"result":"refusé"` et la raison (`"reason":
 |---|---|
 | Lint (`ruff`) | Style et erreurs courantes |
 | Tests (Python 3.11, 3.12, 3.13) | Tous les tests sans KVM (232 réussis, 6 ignorés faute de KVM) : dépôt `.vmgit/`, chaînes qcow2 réelles avec l'hyperviseur simulé, CLI, Server (connexion, MFA, rôles, administration), API, Agent en **TLS mutuel réel** (enrôlement, refus), push / pull / fork entre deux Agents, stockage, réseaux, création de VM, supervision et alertes, console (relais WebSocket de bout en bout à travers un vrai Agent) |
-| Intégration libvirt (vraie VM KVM) | Tests avec un vrai libvirt et libguestfs sur le runner (ignorés ailleurs) : VM démarrée, commit à chaud, fork, diff sur un vrai système de fichiers ext4, réseau et pool réels |
+| Intégration libvirt (vraie VM KVM) | 9 tests avec un vrai libvirt et libguestfs sur le runner (ignorés ailleurs) : VM démarrée, commit à chaud, fork, diff sur un vrai système de fichiers ext4, réseau et pool réels |
 | Installation d'un nœud | `deploy/install.sh agent` sur une machine neuve, deuxième passage (mise à jour), puis une vraie VM versionnée et démarrée par l'utilisateur `vmhub` |
 
 | Fichier | Ce qu'il vérifie |
