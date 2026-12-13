@@ -2,7 +2,7 @@
 
 **Durée : 15 minutes maximum. Chaque membre parle.** Le sujet demande : le projet, son architecture et la répartition des tâches ; une **démonstration réelle** ; **une erreur volontaire et sa prise en charge** ; les tests, les difficultés et les limites ; un résumé de l'utilisation de l'IA et des dépenses.
 
-**Qui parle :** **Bastien** (B), **Yanis** (Y), **Alexis** (A), **Eliott** (E). Bastien fait les démonstrations (il a développé et déployé la plateforme) ; les autres présentent l'architecture, les tests, les limites et le bilan IA. Chacun dit **avec ses propres mots ce qu'il a réellement fait** (scène 3) : le formateur peut comparer avec le dépôt.
+**Qui parle :** **Bastien** (B), **Yanis** (Y), **Alexis** (A), **Eliott** (E). Chacun présente et démontre **les parties qu'il a réalisées** (README, section 12) : Bastien le cœur `vmgit` et les tests, Alexis l'Agent, la gestion des VM et l'infrastructure, Eliott les remotes, l'audit et la CI, Yanis la connexion, les rôles, l'interface et la console. Chacun dit **avec ses propres mots ce qu'il a réellement fait** (scène 3) : le formateur peut comparer avec le dépôt.
 
 > **Règle d'or : on ne montre que ce qui marche vraiment.** Vignettes de commit, pull requests et CI de VM ne sont pas réalisées : on les cite dans les limites, on ne les montre pas.
 
@@ -33,13 +33,13 @@ Adresse de l'interface : **https://vmhub.145-241-168-34.sslip.io** (serveur publ
 | 1 | 0:00 – 0:50 | B | Présentation du projet | README (titre, section 1) |
 | 2 | 0:50 – 2:20 | A | Architecture | README section 3 (schémas) |
 | 3 | 2:20 – 3:20 | Tous | Composants réutilisés / développés, qui a fait quoi | README sections 5 et 12, GitHub (PR, tableau) |
-| 4 | 3:20 – 4:20 | B | Démo 1 : connexion, tableau de bord, supervision | Navigateur |
-| 5 | 4:20 – 5:40 | B | Démo 2 : créer une VM, s'y connecter par la console | Navigateur |
+| 4 | 3:20 – 4:20 | Y | Démo 1 : connexion, tableau de bord, supervision | Navigateur |
+| 5 | 4:20 – 5:40 | A + Y | Démo 2 : créer une VM, s'y connecter par la console | Navigateur |
 | 6 | 5:40 – 7:40 | B | Démo 3 : versioning (commit, branche, casse, diff, retour) | Navigateur |
-| 7 | 7:40 – 9:00 | B + Y | **Erreurs volontaires** et leur prise en charge | Navigateur (admin + fenêtre privée) |
-| 8 | 9:00 – 10:30 | B | Démo 4 : multi-hyperviseur (push, fork), stockage, réseaux | Navigateur |
-| 9 | 10:30 – 11:30 | Y | Tests | Terminal + GitHub Actions |
-| 10 | 11:30 – 12:50 | E puis tous | Difficultés et limites | README section 10 |
+| 7 | 7:40 – 9:00 | B + Y + E | **Erreurs volontaires** et leur prise en charge | Navigateur (admin + fenêtre privée) |
+| 8 | 9:00 – 10:30 | E + A | Démo 4 : multi-hyperviseur (push, fork), stockage, réseaux | Navigateur |
+| 9 | 10:30 – 11:30 | B + E | Tests | Terminal + GitHub Actions |
+| 10 | 11:30 – 12:50 | Y puis tous | Difficultés et limites | README section 10 |
 | 11 | 12:50 – 14:10 | Chacun | IA et dépenses | README section 13, `docs/journal-ia.md` |
 | 12 | 14:10 – 14:30 | B | Conclusion | Tableau de bord |
 
@@ -76,7 +76,7 @@ Adresse de l'interface : **https://vmhub.145-241-168-34.sslip.io** (serveur publ
 - **Développé** : le format de dépôt `.vmgit/` et `vmgit`, le Server, l'Agent, l'enrôlement et le TLS mutuel, les remotes (push, pull, clone, fork), l'interface, la supervision, la création de VM.
 - **Chacun (≈ 10 s)** : « Moi, j'ai … » — ce qu'il a **réellement** fait (comme écrit dans la section 12).
 
-### Scène 4 — Démo 1 : connexion, tableau de bord, supervision · Bastien · 1:00
+### Scène 4 — Démo 1 : connexion, tableau de bord, supervision · Yanis · 1:00
 
 **Actions :**
 1. Ouvrir l'adresse de l'interface → page de connexion.
@@ -85,9 +85,9 @@ Adresse de l'interface : **https://vmhub.145-241-168-34.sslip.io** (serveur publ
 4. Cliquer sur **node-01** → onglet **Résumé** : graphiques de supervision **en direct** (mis à jour toutes les 10 s).
 5. Cliquer sur **Administration** → onglet **Nœuds** : l'empreinte du certificat de chaque Agent.
 
-**À dire :** « Mot de passe puis code à usage unique : le MFA est obligatoire pour tous les comptes. Les mesures viennent des Agents, à travers le tunnel. »
+**À dire (Yanis) :** « Mot de passe puis code à usage unique : le MFA est obligatoire pour tous les comptes. Les mesures viennent des Agents, à travers le tunnel. »
 
-### Scène 5 — Démo 2 : créer une VM et s'y connecter · Bastien · 1:20
+### Scène 5 — Démo 2 : créer une VM et s'y connecter · Alexis, puis Yanis pour la console · 1:20
 
 **Actions :**
 1. Cliquer **Nouvelle VM**.
@@ -97,12 +97,12 @@ Adresse de l'interface : **https://vmhub.145-241-168-34.sslip.io** (serveur publ
 5. **Mot de passe** (obligatoire) + confirmation. *Mot de passe à préparer, ex. `Demo-2026!`.* Laisser « Démarrer la VM après la création » coché.
 6. **Créer la VM** → message « créée et versionnée (commit …), démarrée » en une dizaine de secondes.
 7. Onglet **Résumé** : état « en marche », **Compte : ubuntu**, l'**adresse IP** apparaît en quelques secondes.
-8. Onglet **Console** : attendre l'invite `login:`, cliquer dans l'écran, taper `ubuntu` + Entrée.
+8. *(Yanis)* Onglet **Console** : attendre l'invite `login:`, cliquer dans l'écran, taper `ubuntu` + Entrée.
 9. Dans le champ **« Texte à taper dans la VM »**, coller le mot de passe, « Entrée à la fin » coché → **Taper** → on est connecté.
 
 **À dire :**
-- « La VM est créée depuis une image cloud officielle dont on vérifie l'empreinte ; cloud-init règle le nom, le réseau et le mot de passe. Elle est **versionnée dès sa création** : son premier commit existe déjà. »
-- « La VM est en clavier américain : ce champ envoie les caractères tels quels, quel que soit notre clavier AZERTY. »
+- *(Alexis)* « La VM est créée depuis une image cloud officielle dont on vérifie l'empreinte ; cloud-init règle le nom, le réseau et le mot de passe. Elle est **versionnée dès sa création** : son premier commit existe déjà. »
+- *(Yanis)* « La VM est en clavier américain : ce champ envoie les caractères tels quels, quel que soit notre clavier AZERTY. »
 
 ### Scène 6 — Démo 3 : versioning · Bastien · 2:00
 
@@ -124,7 +124,7 @@ Adresse de l'interface : **https://vmhub.145-241-168-34.sslip.io** (serveur publ
 - « Le diff lit les fichiers **dans** les disques, sans démarrer la VM. Les fichiers sensibles — mots de passe hachés, clés privées — sont signalés mais leur contenu n'est jamais affiché. »
 - « Revenir sur `main` répare la VM en une fraction de seconde. »
 
-### Scène 7 — Erreurs volontaires · Bastien puis Yanis · 1:20
+### Scène 7 — Erreurs volontaires · Bastien, Yanis, puis Eliott · 1:20
 
 **Erreur 1 — checkout avec des changements non commités (Bastien) :**
 1. VM `demo-web` en marche sur `main` : dans la console, `echo test | sudo tee /etc/essai.txt`.
@@ -139,39 +139,42 @@ Adresse de l'interface : **https://vmhub.145-241-168-34.sslip.io** (serveur publ
 2. Ouvrir `demo-web` → **Supprimer** → taper le nom → **Supprimer définitivement** → refus : « Le rôle Lecteur ne permet pas cette action (… requis) ».
 3. Retour dans la fenêtre admin : **Administration** → **Journal d'audit** → la ligne **`vm.suppression` · `refusé` · `yanis`**, avec l'heure et l'adresse IP.
 
-**À dire (Yanis) :** « Trois rôles : lecteur, développeur, admin. Le serveur vérifie le rôle à chaque action, l'interface ne fait qu'afficher. Chaque refus est tracé. »
+**À dire (Yanis) :** « Trois rôles : lecteur, développeur, admin. Le serveur vérifie le rôle à chaque action, l'interface ne fait qu'afficher. »
 
-### Scène 8 — Démo 4 : multi-hyperviseur, stockage, réseaux · Bastien · 1:30
+**À dire (Eliott, sur le journal d'audit) :** « Chaque action et chaque refus sont tracés : qui, quoi, quand, depuis quelle adresse, et le résultat. »
+
+### Scène 8 — Démo 4 : multi-hyperviseur, stockage, réseaux · Eliott, puis Alexis · 1:30
 
 **Actions :**
 1. Sur `demo-web` (arrêtée) : si le bandeau orange est là, **Commit** (`Essai`).
 2. Bouton **Push** → Destination `node-02`, branche `main` → **Envoyer** → message : nombre de **couches envoyées** et taille.
 3. Dans l'arborescence, **node-02** → `demo-web` → **Démarrer** → onglet **Résumé** : l'IP apparaît (même adresse MAC : la VM garde son réseau).
 4. Retour sur `demo-web` de **node-01** → **Fork** → `demo-web-copie` → **Créer le fork** → créée **instantanément**, sans copie de disque.
-5. **node-01** → onglet **Réseaux** → **Nouveau réseau** → Nom `demo-net`, Mode NAT, Sous-réseau `10.50.0.0/24` → **Créer le réseau** ; onglet **Stockage** : les pools.
+5. *(Alexis)* **node-01** → onglet **Réseaux** → **Nouveau réseau** → Nom `demo-net`, Mode NAT, Sous-réseau `10.50.0.0/24` → **Créer le réseau** ; onglet **Stockage** : les pools.
 
 **À dire :**
-- « Comme `git push` : seules les couches absentes de la destination partent, relayées par le Server entre les deux Agents. Un second push après un petit commit n'envoie qu'une couche de quelques Mo. »
-- « Le fork partage les disques figés : c'est un *linked clone*, quasi gratuit. Il reçoit une nouvelle adresse MAC, donc sa propre IP. »
+- *(Eliott)* « Comme `git push` : seules les couches absentes de la destination partent, relayées par le Server entre les deux Agents. Un second push après un petit commit n'envoie qu'une couche de quelques Mo. »
+- *(Eliott)* « Le fork partage les disques figés : c'est un *linked clone*, quasi gratuit. Il reçoit une nouvelle adresse MAC, donc sa propre IP. »
 
 *(Le push du premier envoi prend ~1 min : l'accélérer au montage, en l'indiquant à l'écran.)*
 
-### Scène 9 — Tests · Yanis · 1:00
+### Scène 9 — Tests · Bastien, puis Eliott pour la CI · 1:00
 
 **Actions :**
 1. Terminal : `pytest -q` (≈ 1 min 30 : accélérer au montage) → **231 réussis, 10 ignorés** (les 10 demandent KVM et libguestfs).
-2. GitHub → onglet **Actions** : la CI verte, avec le job **« Intégration libvirt (vraie VM KVM) »**.
+2. *(Eliott)* GitHub → onglet **Actions** : la CI verte, avec le job **« Intégration libvirt (vraie VM KVM) »**.
 3. Ouvrir un test d'erreur, par ex. `tests/test_diff_sensible.py` ou un test de jeton d'enrôlement à usage unique dans `tests/test_agent.py`.
 
 **À dire :**
-- « Lint, tests sur trois versions de Python, une vraie VM KVM dans la CI, et l'installation d'un nœud neuf. »
-- « Le jour du rendu, on a rejoué tout le scénario sur les vrais nœuds : ça a trouvé trois défauts invisibles pour la CI, qui tourne en root — on les a corrigés (#87, #88), plus une fuite du mot de passe haché dans le diff (#91). »
+- *(Eliott)* « Lint, tests sur trois versions de Python, une vraie VM KVM dans la CI, et l'installation d'un nœud neuf. »
+- *(Bastien)* « 231 tests : le cœur `vmgit`, l'API, les refus et les erreurs. »
+- *(Yanis)* « Le jour du rendu, on a rejoué tout le scénario sur les vrais nœuds : ça a trouvé trois défauts invisibles pour la CI, qui tourne en root — on les a corrigés (#87, #88), plus une fuite du mot de passe haché dans le diff (#91). »
 
-### Scène 10 — Difficultés et limites · Eliott, puis chacun une phrase · 1:20
+### Scène 10 — Difficultés et limites · Yanis, puis chacun une phrase · 1:20
 
 **À l'écran :** README section 10.
 
-**Difficultés (Eliott) :**
+**Difficultés (Yanis) :**
 - Pas de KVM chez Oracle → architecture Server / Agents.
 - KVM imbriqué dans Hyper-V : il faut couper la PMU de la VM.
 - Une VM poussée perdait son réseau (MAC changée, #63) ; un fork recevait la même IP que sa VM d'origine (#88).
