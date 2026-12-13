@@ -34,6 +34,13 @@ CATALOG = {
         "algo": "sha512",
         "user": "debian",
     },
+    "debian-13": {
+        "label": "Debian 13 (cloud)",
+        "url": "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2",
+        "sums": "https://cloud.debian.org/images/cloud/trixie/latest/SHA512SUMS",
+        "algo": "sha512",
+        "user": "debian",
+    },
 }
 
 
