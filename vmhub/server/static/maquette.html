@@ -346,7 +346,7 @@ const progress = (p) => `<div class="Progress ${p > 70 ? "warn" : ""}"><span sty
 function select(sel) { state.sel = sel; state.selCommit = null; state.menu = false; render(); }
 function dialog(title, body, foot) { $("#dialog").innerHTML = `<div class="dh">${title}</div><div class="db">${body}</div><div class="df">${foot}</div>`; $("#overlay").classList.add("open"); }
 function closeDialog() { $("#overlay").classList.remove("open"); }
-$("#overlay").addEventListener("click", (e) => { if (e.target.id === "overlay") closeDialog(); });
+// un clic en dehors de la fenêtre ne la ferme pas : on ne perd pas une saisie par erreur (Annuler pour fermer)
 
 // ------------------------------------------------------------------ en-tête : fil d'Ariane + onglets
 function renderTop() {
