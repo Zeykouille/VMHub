@@ -81,6 +81,23 @@ if [ "$ROLE" = "agent" ]; then
   install -d -o vmhub -g vmhub -m 0711 /var/lib/vmhub-agent
   install -m 644 "$HERE/vmhub-agent.service" /etc/systemd/system/vmhub-agent.service
   systemctl daemon-reload
+  # Réseau « default » : adresse IP attribuée selon la MAC, comme les réseaux créés par VMHub
+  # (DHCP_BY_MAC dans vmhub/resources.py : sinon une VM et ses forks reçoivent la même adresse).
+  if command -v virsh >/dev/null && virsh -q net-info default >/dev/null 2>&1 \
+     && ! virsh net-dumpxml --inactive default | grep -q dhcp-ignore-clid; then
+    virsh net-dumpxml --inactive default | sed \
+      -e '0,/<network/s//<network xmlns:dnsmasq="http:\/\/libvirt.org\/schemas\/network\/dnsmasq\/1.0"/' \
+      -e 's#</network>#  <dnsmasq:options><dnsmasq:option value="dhcp-ignore-clid"/></dnsmasq:options>\n</network>#' \
+      > "$STAGE/default-net.xml"
+    virsh -q net-define "$STAGE/default-net.xml" >/dev/null
+    if virsh net-info default | grep -q '^Active: *yes' && [ -n "$(virsh -q list --name)" ]; then
+      say "Réseau default : IP selon la MAC au prochain redémarrage du réseau (des VM tournent)"
+    else
+      virsh -q net-destroy default >/dev/null 2>&1 || true
+      virsh -q net-start default >/dev/null
+      say "Réseau default : IP attribuée selon la MAC"
+    fi
+  fi
   if [ -n "$TOKEN" ]; then
     [ -n "$SERVER" ] && [ -n "$NAME" ] && [ -n "$ADDRESS" ] || die "--token demande aussi --server, --name et --address"
     say "Enrôlement de « $NAME » auprès de $SERVER"
