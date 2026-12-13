@@ -247,6 +247,16 @@ class LibvirtHypervisor:
             if d.get("device", "disk") == "disk" and d.find("source") is not None
         ]
         first, others = targets[0], targets[1:]
+        current = self._first_disk(root).find("source").get("file")
+        # Le nouveau disque est créé ici, par l'utilisateur de l'Agent et lisible par lui (0644), puis
+        # réutilisé par libvirt (REUSE_EXT). Créé par libvirt, il serait en 0600 au nom de libvirt-qemu :
+        # l'Agent, qui ne tourne pas en root, ne pourrait plus le lire (état de la VM, diff, push).
+        # « -u » : le disque actuel, ouvert en écriture par QEMU, n'est pas relu (taille donnée).
+        size = dom.blockInfo(first)[0]
+        from .disks import _qemu_img
+
+        _qemu_img("create", "-q", "-f", "qcow2", "-u", "-b", current, "-F", "qcow2", str(new_disk), str(size))
+        Path(new_disk).chmod(0o644)
         disks_xml = f"<disk name='{first}' snapshot='external'><driver type='qcow2'/><source file='{new_disk}'/></disk>"
         disks_xml += "".join(f"<disk name='{t}' snapshot='no'/>" for t in others)
         xml = f"<domainsnapshot><disks>{disks_xml}</disks></domainsnapshot>"
@@ -254,6 +264,7 @@ class LibvirtHypervisor:
             lv.VIR_DOMAIN_SNAPSHOT_CREATE_DISK_ONLY
             | lv.VIR_DOMAIN_SNAPSHOT_CREATE_ATOMIC
             | lv.VIR_DOMAIN_SNAPSHOT_CREATE_NO_METADATA
+            | lv.VIR_DOMAIN_SNAPSHOT_CREATE_REUSE_EXT
         )
         try:
             # avec l'agent invité, le système de fichiers est figé pendant le snapshot (cohérence)
@@ -262,13 +273,17 @@ class LibvirtHypervisor:
             try:
                 dom.snapshotCreateXML(xml, base)
             except lv.libvirtError as exc:
+                Path(new_disk).unlink(missing_ok=True)
                 raise HypervisorError(f"snapshot à chaud impossible : {exc.get_error_message()}") from exc
-        # la définition persistante doit aussi pointer sur le nouveau disque (prochain démarrage)
+        # La définition persistante doit pointer sur le nouveau disque (prochain démarrage), sans copie de
+        # la chaîne : libvirt y inscrit la chaîne du moment (<backingStore>), qui ne correspond plus aux
+        # en-têtes dès que les disques sont remis en forme (objets figés) ; au démarrage suivant, QEMU
+        # se voyait alors refuser l'accès au disque de base (profil AppArmor bâti sur cette copie).
         inactive = ET.fromstring(dom.XMLDesc(lv.VIR_DOMAIN_XML_INACTIVE))
         node = self._first_disk(inactive)
-        if Path(node.find("source").get("file")) != Path(new_disk):
+        backing = node.find("backingStore")
+        if Path(node.find("source").get("file")) != Path(new_disk) or backing is not None:
             node.find("source").set("file", str(new_disk))
-            backing = node.find("backingStore")
             if backing is not None:
                 node.remove(backing)
             self._conn.defineXML(ET.tostring(inactive, encoding="unicode"))
