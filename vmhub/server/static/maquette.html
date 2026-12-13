@@ -406,23 +406,36 @@ function spark(seed, h = 80, values = null, color = "var(--success)") {
   return `<svg viewBox="0 0 273 ${h}" width="100%" height="${h}" preserveAspectRatio="none"><polyline points="${pts.join(" ")}" fill="none" stroke="var(--success)" stroke-width="2"/></svg>`;
 }
 
+const pct = (x) => (x == null ? "—" : `${x} %`);
+const pair = (x) => (x ? `${x[0]} / ${x[1]} Go` : "—");
+function commitsToday() {
+  /* vraies données : commits datés d'aujourd'hui ; maquette : tous les commits de démo */
+  const today = new Date().toDateString();
+  return Object.values(state.repo).reduce((n, r) => n + r.commits.filter((c) => !c.ts || new Date(c.ts).toDateString() === today).length, 0);
+}
+function loadErrorBanner() {
+  if (!state.loadError) return "";
+  return `<div class="Box Box-body" style="border-color:var(--danger);margin-bottom:16px"><b style="color:var(--danger)">Données réelles indisponibles</b>
+    <div class="muted" style="margin:4px 0 8px">${esc(state.loadError)}</div><button class="btn sm" id="retry-load">Réessayer</button></div>`;
+}
 function viewDatacenter() {
   const on = state.vms.filter((v) => v.status === "on").length;
-  let h = `<div class="page-head"><h1>Datacenter</h1></div><div class="sub">Vue d'ensemble de la plateforme</div>
+  let h = loadErrorBanner() + `<div class="page-head"><h1>Datacenter</h1></div><div class="sub">Vue d'ensemble de la plateforme</div>
   <div class="toolbar"><button class="btn primary" data-act="create">${ic("plus")}Nouvelle VM</button><button class="btn" data-act="enroll">${ic("server")}Ajouter un nœud</button></div>
   <div class="grid">
     <div class="Box Box-body"><div class="muted">Nœuds</div><div class="stat">${Object.keys(state.nodes).length}</div><div class="muted">${(() => { const off = Object.values(state.nodes).filter((x) => x.online === false).length; return off ? `<span style="color:var(--danger)">${off} injoignable(s)</span>` : "tous en ligne"; })()}</div></div>
     <div class="Box Box-body"><div class="muted">Machines virtuelles</div><div class="stat">${state.vms.length}</div><div class="muted">${on} en marche · ${state.vms.length - on} arrêtées</div></div>
-    <div class="Box Box-body"><div class="muted">Commits aujourd'hui</div><div class="stat">${state.repo["debian-lab"].commits.length}</div><div class="muted">sur 1 VM versionnée active</div></div>
+    <div class="Box Box-body"><div class="muted">Commits aujourd'hui</div><div class="stat">${commitsToday()}</div><div class="muted">sur ${Object.keys(state.repo).length} VM versionnée(s)</div></div>
   </div>
   <h2 style="margin:24px 0 8px">Nœuds</h2><div class="Box">`;
+  if (!Object.keys(state.nodes).length) h += `<div class="Box-row muted">${state.loadError ? "Nœuds indisponibles." : "Aucun nœud enrôlé : ajoutez un hyperviseur (Administration → Nœuds)."}</div>`;
   for (const [n, node] of Object.entries(state.nodes)) {
-    const rp = node.ram[1] ? Math.round(node.ram[0] / node.ram[1] * 100) : 0, dp = node.disk && node.disk[1] ? Math.round(node.disk[0] / node.disk[1] * 100) : 0;
+    const rp = node.ram && node.ram[1] ? Math.round(node.ram[0] / node.ram[1] * 100) : 0, dp = node.disk && node.disk[1] ? Math.round(node.disk[0] / node.disk[1] * 100) : 0;
     const badge = node.online === false ? `<span class="Label" style="color:var(--danger);border-color:var(--danger)">injoignable</span>` : `<span class="Label success">en ligne</span>`;
     h += `<div class="Box-row click" data-node="${n}">${ic("server")}<div style="flex:1;min-width:0"><a href="#"><b>${n}</b></a> ${badge}<div class="muted" style="font-size:12px">${node.online === false ? esc(node.error || "") : `${node.label} · ${node.ip}`}</div></div>
-      <div style="width:140px"><div class="muted" style="font-size:12px">CPU ${node.cpu} %</div>${progress(node.cpu)}</div>
-      <div style="width:140px"><div class="muted" style="font-size:12px">RAM ${node.ram[0]} / ${node.ram[1]} Go</div>${progress(rp)}</div>
-      <div style="width:140px"><div class="muted" style="font-size:12px">Disque ${node.disk ? `${node.disk[0]} / ${node.disk[1]} Go` : "—"}</div>${progress(dp)}</div></div>`;
+      <div style="width:140px"><div class="muted" style="font-size:12px">CPU ${pct(node.cpu)}</div>${progress(node.cpu || 0)}</div>
+      <div style="width:140px"><div class="muted" style="font-size:12px">RAM ${pair(node.ram)}</div>${progress(rp)}</div>
+      <div style="width:140px"><div class="muted" style="font-size:12px">Disque ${pair(node.disk)}</div>${progress(dp)}</div></div>`;
   }
   return h + "</div>";
 }
@@ -432,10 +445,11 @@ function viewNode(n, cur) {
   let h = `<div class="page-head"><h1>${n}</h1><span class="State on">${ic("check")}En ligne</span></div><div class="sub">${node.label} · Agent ${node.ip} (WireGuard + mTLS)</div>
   <div class="toolbar"><button class="btn primary" data-act="create" data-node="${n}">${ic("plus")}Nouvelle VM</button><button class="btn" data-act="noop">${ic("reboot")}Redémarrer l'Agent</button></div>`;
   if (cur === "Résumé") {
-    const rp = Math.round(node.ram[0] / node.ram[1] * 100), dp = Math.round(node.disk[0] / node.disk[1] * 100);
-    h += `<div class="grid"><div class="Box"><div class="Box-header"><h2 style="font-size:14px">Charge</h2></div><div class="Box-body">CPU (${node.cores} cœurs) · ${node.cpu} %${progress(node.cpu)}Mémoire · ${node.ram[0]} / ${node.ram[1]} Go${progress(rp)}Disque · ${node.disk[0]} / ${node.disk[1]} Go${progress(dp)}</div></div>
+    const rp = node.ram && node.ram[1] ? Math.round(node.ram[0] / node.ram[1] * 100) : 0, dp = node.disk && node.disk[1] ? Math.round(node.disk[0] / node.disk[1] * 100) : 0;
+    h += `<div class="grid"><div class="Box"><div class="Box-header"><h2 style="font-size:14px">Charge</h2></div><div class="Box-body">CPU (${node.cores ?? "—"} cœurs) · ${pct(node.cpu)}${progress(node.cpu || 0)}Mémoire · ${pair(node.ram)}${progress(rp)}Disque · ${pair(node.disk)}${progress(dp)}</div></div>
     ${node.history ? `<div class="Box"><div class="Box-header"><h2 style="font-size:14px">CPU et mémoire — en direct</h2></div><div class="Box-body">${spark(n, 80, node.history.map((x) => x.cpu))}${spark(n, 50, node.history.map((x) => x.memory), "#58a6ff")}<div class="muted" style="font-size:12px">Vert : CPU · bleu : mémoire · un point toutes les 10 s (${node.history.length} relevés)</div></div></div>
     <div class="Box"><div class="Box-header"><h2 style="font-size:14px">Informations</h2></div><div class="Box-body kv"><div>Machine</div><div>${esc(node.host || "—")}</div><div>Noyau</div><div>${esc(node.kernel || "—")}</div><div>Charge (1 min)</div><div>${node.load ?? "—"}</div><div>Réseau</div><div>↓ ${rate(node.rx)} · ↑ ${rate(node.tx)}</div><div>Allumé depuis</div><div>${node.uptime ? dur(node.uptime) : "—"}</div><div>Dernier contact</div><div>${node.seen ? new Date(node.seen * 1000).toLocaleTimeString("fr-FR") : "—"}</div></div></div></div>`
+    : node.real ? `<div class="Box"><div class="Box-header"><h2 style="font-size:14px">CPU et mémoire — en direct</h2></div><div class="Box-body muted">En attente des premières mesures de ${esc(n)}…</div></div>`
     : `<div class="Box"><div class="Box-header"><h2 style="font-size:14px">CPU — 30 dernières minutes</h2></div><div class="Box-body">${spark(n)}</div></div>
     <div class="Box"><div class="Box-header"><h2 style="font-size:14px">Informations</h2></div><div class="Box-body kv"><div>Hyperviseur</div><div>KVM / QEMU 8.2</div><div>libvirt</div><div>10.0</div><div>Agent</div><div>vmhub-agent 0.1.0</div><div>Dernier contact</div><div>il y a 2 s</div></div></div></div>`}`;
   } else if (cur === "Machines virtuelles") h += vmTable(state.vms.filter((v) => v.node === n));
@@ -610,7 +624,7 @@ async function refreshReal(name, node) {
   const d = await api("GET", vmUrl(node, name));
   state.repo[key] = {
     real: true, head: d.branch, branches: d.branches, tags: d.tags,
-    commits: d.commits.map((c) => ({ id: c.id, msg: c.message.split("\n")[0], author: c.author, date: fmtDate(c.timestamp), parents: c.parents, ci: null })),
+    commits: d.commits.map((c) => ({ id: c.id, msg: c.message.split("\n")[0], author: c.author, date: fmtDate(c.timestamp), ts: c.timestamp, parents: c.parents, ci: null })),
   };
   let v = vm(key);
   if (!v) { v = { key, name, node: d.node, cpu: 1, ram: 1, disk: "?", ip: "—", real: true }; state.vms.push(v); }
@@ -619,13 +633,12 @@ async function refreshReal(name, node) {
 async function loadReal() {
   try {
     const d = await api("GET", "/api/vms");
-    if (!d.vms.length && !d.nodes.length) return;
-    REAL.on = true;
+    REAL.on = true; state.loadError = null;
     const realNodes = d.nodes.map((n) => n.name);
     state.vms = state.vms.filter((v) => !realNodes.includes(v.node));  // les vrais nœuds remplacent les simulés
     for (const n of d.nodes) {
       state.nodes[n.name] = { label: n.kind === "agent" ? "Hyperviseur KVM · VMHub Agent (TLS mutuel)" : "Serveur Oracle · dépôts .vmgit réels (hyperviseur simulé)",
-        ip: n.kind === "agent" ? "WireGuard" : "127.0.0.1", cpu: 4, cores: 4, ram: [1.2, 24], disk: [6, 193], online: n.status === "en ligne", real: true };
+        ip: n.kind === "agent" ? "WireGuard" : "127.0.0.1", cpu: null, cores: null, ram: null, disk: null, online: n.status === "en ligne", real: true };
       if (n.status !== "en ligne") toast(`Le nœud ${n.name} est injoignable : ${n.error || ""}`, true);
     }
     await loadResources(realNodes);
@@ -635,7 +648,10 @@ async function loadReal() {
     else if (state.sel.type === "vm" && !vm(state.sel.name)) state.sel = { type: "datacenter" };  // aucune VM réelle : la VM de démo sélectionnée n'existe plus
     render();
     toast(`${d.vms.length} VM versionnée(s) chargée(s) depuis le serveur.`);
-  } catch (e) { toast("Données réelles indisponibles : " + e.message, true); }
+  } catch (e) {
+    state.loadError = e.message; state.sel = { type: "datacenter" }; render();
+    toast("Données réelles indisponibles : " + e.message, true);
+  }
 }
 const GiB = 1024 ** 3, go = (b) => Math.round(b / GiB * 10) / 10;
 async function loadResources(realNodes) {
@@ -1056,6 +1072,7 @@ function act(a, el) {
   if (a === "menu") { state.menu = !state.menu; render(); return; }
   state.menu = false;
   if (v && v.real) return realAct(a, v, el);
+  if (window.VMHUB_SESSION && !REAL.on) return toast("Données réelles indisponibles : rechargez la page ou cliquez sur Réessayer.", true);
   if (a === "create" && REAL.on) {
     const n = realNode(el.dataset.node) ? el.dataset.node : realNode(node) ? node : Object.keys(state.nodes).find(realNode);
     if (realNode(n)) return createVm(el, n);
@@ -1215,6 +1232,8 @@ function render() {
   document.querySelectorAll("[data-vm]").forEach((el) => el.onclick = (e) => { e.preventDefault(); select({ type: "vm", name: el.dataset.vm }); });
   document.querySelectorAll("[data-node]").forEach((el) => { if (!el.dataset.act) el.onclick = (e) => { e.preventDefault(); select({ type: "node", name: el.dataset.node }); }; });
   document.querySelectorAll("[data-commit]").forEach((el) => el.onclick = () => { state.selCommit = el.dataset.commit; render(); });
+  const retry = $("#retry-load");
+  if (retry) retry.onclick = () => { retry.disabled = true; loadReal().then(() => { if (REAL.on) liveEvents(); }); };
   if (REAL.on) hydrate();
   if (s.type === "admin") hydrateAdmin(cur);
   syncConsole(cur);
@@ -1232,12 +1251,15 @@ $("#login-btn").onclick = () => {
     { t: "12:02:55", user: "admin", node: "node-01", target: "node-02", action: "enrôlement du nœud node-02", result: "OK", ms: "4,8 s" },
   ];
   log("—", "VMHub", "connexion", "OK", "—");
+  if (window.VMHUB_SESSION) { state.sel = { type: "datacenter" }; render(); return; }
   state.sel = { type: "vm", name: "debian-lab" }; state.tab.vm = "Versions"; render();
 };
 render();
 
 // Version servie par VMHub Server : la vraie connexion (mot de passe + MFA) a déjà eu lieu.
 if (window.VMHUB_SESSION) {
+  // aucune donnée fictive en vraie session : tout vient des nœuds, ou un message d'erreur s'affiche
+  Object.assign(state, { nodes: {}, vms: [], pools: [], nets: [], templates: [], repo: {}, tasks: [] });
   $("#login-user").value = window.VMHUB_SESSION.user;
   $("#login-role").value = window.VMHUB_SESSION.role;
   $("#login-btn").click();
@@ -1256,7 +1278,8 @@ const ACTION_LABEL = { commit: "un commit", checkout: "un checkout", branches: "
 let liveTimer = null, livePending = [];
 function liveEvents() {
   /* le Server diffuse chaque changement fait par n'importe qui (SSE) : le graphe se met à jour sans recharger */
-  if (!REAL.on || !window.EventSource) return;
+  if (!REAL.on || !window.EventSource || liveEvents.started) return;
+  liveEvents.started = true;
   const es = new EventSource("/api/events");
   es.addEventListener("vm", (msg) => {
     const ev = JSON.parse(msg.data);
