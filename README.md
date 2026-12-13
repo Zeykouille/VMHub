@@ -815,7 +815,7 @@ Le projet a été réalisé par les quatre membres ensemble, en travaillant sur 
 |---|---|---|
 | **Bastien** | `Zeykouille` | Cœur `vmgit` : dépôt `.vmgit/` et chaînes qcow2, `init`, `commit` (à froid et à chaud), `branch` / `checkout`, `log --graph`, `tag`, `diff`, `fsck` ; tests unitaires et d'API ; feuille de route et tableau GitHub Projects. Compte qui pousse les commits et fusionne les pull requests. |
 | **Yanis** | `Yns-09` | *(à compléter par Yanis)* |
-| **Alexis** | `AlexisPro91` | *(à compléter par Alexis)* |
+| **Alexis** | `AlexisPro91` | VMHub Agent ; enrôlement des nœuds (jeton à usage unique, certificats mTLS) ; cycle de vie des VM ; modèles de VM et mot de passe des VM ; stockage ; réseaux (IP attribuée selon la MAC) ; supervision ; infrastructure : serveur Oracle, WireGuard, Caddy, `node-01` et `node-02`, script d'installation et services systemd. |
 | **Eliott** | `Kenyadu92` | *(à compléter par Eliott)* |
 
 Chaque membre prend la parole dans la vidéo (voir [docs/VIDEO.md](docs/VIDEO.md)).
