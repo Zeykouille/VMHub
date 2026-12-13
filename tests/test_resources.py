@@ -155,3 +155,43 @@ def test_agent_et_client(tmp_path):
     assert remote.list_volumes("images") == []
     with pytest.raises(Exception, match="existe déjà"):
         remote.create_pool("images")
+
+
+# ------------------------------------------------------------------ suppression d'un réseau
+
+
+def test_suppression_reseau(res):
+    res.create_network("tp", "nat", "192.168.150.0/24")
+    assert res.delete_network("tp") == {"name": "tp", "deleted": True}
+    assert [n["name"] for n in res.list_networks()] == ["default"]
+    with pytest.raises(RefNotFoundError):
+        res.delete_network("tp")
+    with pytest.raises(OperationRefusedError, match="default"):
+        res.delete_network("default")
+    res.create_network("labo", "isole", "10.60.0.0/24")
+    with pytest.raises(OperationRefusedError, match="utilisé par des VM .web."):
+        res.delete_network("labo", users=["web"])
+    # le sous-réseau d'un réseau supprimé est de nouveau libre
+    res.create_network("tp", "nat", "192.168.150.0/24")
+
+
+def test_api_suppression_reseau(settings):  # noqa: F811
+    admin = client_as(settings, "admin")
+    admin.post("/api/nodes/srv-test/networks", json={"name": "tp", "cidr": "10.70.0.0/24"}, headers=ORIGIN)
+    dev = client_as(settings, "dev", username="u-dev")
+    assert dev.delete("/api/nodes/srv-test/networks/tp", headers=ORIGIN).status_code == 403
+    assert admin.delete("/api/nodes/srv-test/networks/default", headers=ORIGIN).status_code == 409
+    assert admin.delete("/api/nodes/srv-test/networks/tp", headers=ORIGIN).json()["deleted"] is True
+    assert admin.delete("/api/nodes/srv-test/networks/tp", headers=ORIGIN).status_code == 404
+    entries = [(e["action"], e["result"], e.get("target")) for e in server_audit(settings)]
+    assert ("reseau.suppression", "ok", "tp") in entries and ("reseau.suppression", "refusé", None) in entries
+
+
+def test_agent_suppression_reseau(tmp_path):
+    node = LocalNode("node-01", tmp_path / "repos", hypervisor="simulation")
+    remote = AgentNode.__new__(AgentNode)
+    remote.name, remote.address = "node-01", "test"
+    remote._client = TestClient(create_agent_app(node), base_url="http://agent/agent/v1")
+    remote.create_network("tp", "nat", "192.168.150.0/24")
+    assert remote.delete_network("tp")["deleted"] is True
+    assert [n["name"] for n in remote.list_networks()] == ["default"]

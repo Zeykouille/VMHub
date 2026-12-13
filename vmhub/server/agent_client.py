@@ -181,6 +181,9 @@ class AgentNode:
     def set_network_active(self, name: str, active: bool) -> dict:
         return self._call("POST", f"/networks/{quote(name, safe='')}/{'start' if active else 'stop'}")
 
+    def delete_network(self, name: str) -> dict:
+        return self._call("DELETE", f"/networks/{quote(name, safe='')}")
+
     def list_pools(self) -> list[dict]:
         return self._call("GET", "/pools")["pools"]
 
