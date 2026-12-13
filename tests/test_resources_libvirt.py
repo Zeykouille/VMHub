@@ -36,6 +36,8 @@ def test_reseau_isole_reel(lv):
     assert net["mode"] == "isolé" and net["active"] and net["autostart"]
     assert net["cidr"] == "10.251.7.0/24" and net["gateway"] == "10.251.7.1" and net["bridge"]
     assert name in [n["name"] for n in res.list_networks()]
+    # IP attribuée selon la MAC (forks : même machine-id, MAC différente)
+    assert "dhcp-ignore-clid" in res._conn.networkLookupByName(name).XMLDesc(0)
     with pytest.raises(OperationRefusedError, match="chevauche"):
         res.create_network(name + "b", "nat", "10.251.7.128/25")
     assert res.set_network_active(name, False)["active"] is False
