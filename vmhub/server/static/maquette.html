@@ -199,7 +199,6 @@ table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; border: 1
 @media (max-width: 860px) {
   .body { grid-template-columns: 1fr; } aside { border-right: none; border-bottom: 1px solid var(--border); max-height: 200px; }
   .versions { grid-template-columns: 1fr; } .top-bar { padding: 12px 16px 6px; } main { padding: 16px; } .audit { margin: 0 16px 16px; }
-  .role-label { display: none; }
 }
 </style>
 </head>
@@ -211,7 +210,7 @@ table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; border: 1
   <div class="card">
     <div class="field"><label for="login-user">Utilisateur</label><input class="input" id="login-user" value="alice"></div>
     <div class="field"><label for="login-pass">Mot de passe</label><input class="input" id="login-pass" type="password" value="maquette"></div>
-    <div class="field"><label for="login-role">Rôle simulé</label>
+    <div class="field"><label for="login-role">Rôle</label>
       <select id="login-role"><option value="lecteur">Lecteur</option><option value="dev" selected>Développeur</option><option value="admin">Admin</option></select></div>
     <button class="btn primary" id="login-btn">Se connecter</button>
   </div>
@@ -225,8 +224,7 @@ table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; border: 1
       <div class="crumbs" id="crumbs"></div>
       <span class="Label attention maquette">Maquette</span>
       <div class="spacer"></div>
-      <span class="muted role-label">Rôle simulé</span>
-      <select class="role-select" id="role"><option value="lecteur">Lecteur</option><option value="dev">Développeur</option><option value="admin">Admin</option></select>
+      <span class="Label" id="role" title="Votre rôle, attribué par un administrateur"></span>
       <div class="avatar" id="avatar" title="alice">A</div>
     </div>
     <nav class="unav" id="unav"></nav>
@@ -977,7 +975,8 @@ async function hydrateAdmin(cur) {
         <td>${u.recent_failures ? `<span class="${u.blocked ? "ci-err" : ""}">${u.recent_failures}</span>` : "0"}</td>
         <td style="text-align:right;white-space:nowrap">${u.blocked ? `<button class="btn sm" data-act="adm-unblock" data-user="${esc(u.username)}">Débloquer</button> ` : ""}${u.is_me ? "" : `
           <button class="btn sm" data-act="adm-reset" data-user="${esc(u.username)}" title="Nouveau mot de passe et nouvelle MFA">Réinitialiser</button>
-          ${u.state === "désactivé" ? `<button class="btn sm" data-act="adm-enable" data-user="${esc(u.username)}">Réactiver</button>` : `<button class="btn sm danger" data-act="adm-disable" data-user="${esc(u.username)}">Désactiver</button>`}`}</td></tr>`).join("")}</tbody></table>`;
+          ${u.state === "désactivé" ? `<button class="btn sm" data-act="adm-enable" data-user="${esc(u.username)}">Réactiver</button>` : `<button class="btn sm danger" data-act="adm-disable" data-user="${esc(u.username)}">Désactiver</button>`}
+          <button class="btn sm danger" data-act="adm-delete" data-user="${esc(u.username)}" title="Supprimer définitivement le compte">${ic("trash")}Supprimer</button>`}</td></tr>`).join("")}</tbody></table>`;
     } else if (cur === "Sessions actives") {
       ADMIN.sessions = (await api("GET", "/api/admin/sessions")).sessions;
       root.innerHTML = ADMIN.sessions.length ? `<table class="tbl"><thead><tr><th>Compte</th><th>État</th><th>Adresse IP</th><th>Ouverte</th><th>Expire</th><th></th></tr></thead><tbody>${ADMIN.sessions.map((x) => `
@@ -1059,6 +1058,16 @@ async function adminAct(a, el) {
     } else if (a === "adm-disable") {
       confirmThen(`Désactiver ${esc(user)}`, `<p style="margin-top:0"><b>${esc(user)}</b> ne pourra plus se connecter et ses sessions seront fermées immédiatement. Le compte peut être réactivé.</p>`, "Désactiver",
         async () => { await api("POST", `/api/admin/users/${encodeURIComponent(user)}/disable`); after(`${user} est désactivé.`); });
+    } else if (a === "adm-delete") {
+      dialog(`Supprimer ${esc(user)}`, `<p style="margin-top:0">Le compte <b>${esc(user)}</b> sera <b>supprimé définitivement</b> : ses sessions sont fermées, son mot de passe, sa double authentification et ses codes de secours sont effacés. Ses actions passées restent dans le journal d'audit. Pour suspendre le compte sans le perdre, utilisez plutôt « Désactiver ».</p>
+        <div class="field"><label>Tapez <b>${esc(user)}</b> pour confirmer</label><input class="input" id="m-name" autocomplete="off"></div>`,
+        `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn danger" id="m-ok" disabled>Supprimer définitivement</button>`);
+      $("#m-name").oninput = (e) => { $("#m-ok").disabled = e.target.value.trim() !== user; };
+      $("#m-ok").onclick = async () => {
+        closeDialog();
+        try { await api("DELETE", `/api/admin/users/${encodeURIComponent(user)}`); after(`Compte ${user} supprimé.`); }
+        catch (e) { toast(e.message, true); hydrateAdmin(cur); }
+      };
     } else if (a === "adm-enable") {
       await api("POST", `/api/admin/users/${encodeURIComponent(user)}/enable`); after(`${user} est réactivé.`);
     } else if (a === "adm-unblock") {
@@ -1273,10 +1282,9 @@ function render() {
   syncConsole(cur);
 }
 
-$("#role").onchange = (e) => { state.role = e.target.value; toast("Rôle simulé : " + roleName[state.role]); };
 $("#login-btn").onclick = () => {
   state.user = ($("#login-user").value.trim() || "alice").slice(0, 20); state.role = $("#login-role").value;
-  $("#role").value = state.role; $("#avatar").textContent = state.user[0].toUpperCase(); $("#avatar").title = state.user;
+  $("#role").textContent = roleName[state.role]; $("#avatar").textContent = state.user[0].toUpperCase(); $("#avatar").title = state.user;
   $("#login").style.display = "none";
   state.tasks = [
     { t: "13:58:41", user: "bob", node: "node-01", target: "debian-lab", action: "checkout main", result: "Refusé : changements non commités", ms: "—" },
