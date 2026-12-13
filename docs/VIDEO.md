@@ -213,9 +213,9 @@ Scènes par personne : Bastien 6, Alexis 3, Yanis 4, Eliott 3.
 
 → Cliquer sur le commit « Configuration du site » : /etc/shadow apparaît « contenu masqué ».
 
-🗣️ « Maintenant, je répare tout : je reviens sur la branche main. Regardez le chronomètre : le retour en arrière prend une fraction de seconde. »
+🗣️ « Maintenant, je répare tout : je reviens sur la branche main. Regardez la durée affichée en bas : le retour en arrière prend une fraction de seconde. »
 
-→ La VM est déjà arrêtée. Menu des branches en haut de l'onglet Versions, choisir main. Montrer le chrono « Dernier checkout ».
+→ La VM est déjà arrêtée. Cliquer sur le menu « test-casse ▾ » (en haut à gauche de l'historique, sous « Démarrer »), puis choisir main. Montrer la notification en bas à gauche : « demo-web est maintenant sur main (0,0x s) ».
 
 🗣️ « Je redémarre et je vérifie : le fichier de configuration est revenu. La VM est réparée, comme si l'erreur n'avait jamais eu lieu. »
 
