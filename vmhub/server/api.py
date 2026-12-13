@@ -31,7 +31,7 @@ from ..console import (
     close_reason,
     first_done,
 )
-from ..errors import OperationRefusedError, RefNotFoundError, VMHubError, http_status
+from ..errors import InvalidRefNameError, OperationRefusedError, RefNotFoundError, VMHubError, http_status
 from ..passwords import hash_password
 from ..pki import CertificateAuthority, fingerprint
 from ..transfer import clone, transfer
@@ -98,7 +98,7 @@ class CreateVmIn(BaseModel):
     disk_gb: int = 10
     network: str = "default"
     ssh_key: str | None = None
-    password: str | None = None  # haché ici : seul le haché part vers le nœud
+    password: str | None = None  # obligatoire (vérifié à la création) ; haché ici, seul le haché part vers le nœud
     start: bool = False
 
 
@@ -540,7 +540,10 @@ def install_api(
         options = body.model_dump(exclude={"name", "template", "password"})
 
         def do(n):
-            password_hash = hash_password(body.password) if body.password else None
+            # obligatoire : les images cloud n'ont pas de mot de passe, sans lui pas de connexion par la console
+            if not body.password:
+                raise InvalidRefNameError("mot de passe du compte de la VM obligatoire (connexion par la console)")
+            password_hash = hash_password(body.password)
             return n.create_vm(body.name, body.template, s_user(request), password_hash=password_hash, **options)
 
         return admin_action(

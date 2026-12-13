@@ -493,7 +493,7 @@ function viewVM(name, cur) {
     const c = sha && r.commits.find((x) => x.id === sha);
     const ip = v.status !== "on" ? "—" : v.ip && v.ip !== "—" ? v.ip : '<span class="muted">en attente (DHCP)…</span>';
     const cpuNow = v.load == null ? "" : `<div style="font-size:20px;font-weight:600">${Math.round(v.load)} %</div>`;
-    h += `<div class="grid"><div class="Box"><div class="Box-header"><h2 style="font-size:14px">À propos</h2></div><div class="Box-body kv"><div>État</div><div>${v.status === "on" ? "en marche" : "arrêtée"}</div><div>Nœud</div><div>${esc(v.node)}</div><div>Adresse IP</div><div class="mono">${ip}</div><div>Branche</div><div>${esc(head || "HEAD détaché")}</div><div>Dernier commit</div><div style="min-width:0">${sha ? `<span class="sha" title="${esc(sha)}">${esc(sha.slice(0, 12))}</span>${c ? `<div class="muted" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(c.msg)}">${esc(c.msg)}</div>` : ""}` : "—"}</div></div></div>
+    h += `<div class="grid"><div class="Box"><div class="Box-header"><h2 style="font-size:14px">À propos</h2></div><div class="Box-body kv"><div>État</div><div>${v.status === "on" ? "en marche" : "arrêtée"}</div><div>Nœud</div><div>${esc(v.node)}</div><div>Compte</div><div class="mono">${esc(v.account || "—")}</div><div>Adresse IP</div><div class="mono">${ip}</div><div>Branche</div><div>${esc(head || "HEAD détaché")}</div><div>Dernier commit</div><div style="min-width:0">${sha ? `<span class="sha" title="${esc(sha)}">${esc(sha.slice(0, 12))}</span>${c ? `<div class="muted" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(c.msg)}">${esc(c.msg)}</div>` : ""}` : "—"}</div></div></div>
     <div class="Box"><div class="Box-header"><h2 style="font-size:14px">CPU</h2></div><div class="Box-body">${v.status === "on" ? cpuNow + spark(name, 80, v.cpuHist || []) : '<span class="muted">VM arrêtée</span>'}</div></div>
     <div class="Box"><div class="Box-header"><h2 style="font-size:14px">Ressources</h2></div><div class="Box-body kv"><div>Processeur</div><div>${v.cpu} vCPU</div><div>Mémoire</div><div>${v.ram} Go</div></div></div></div>`;
   } else if (cur === "Résumé") {
@@ -506,6 +506,7 @@ function viewVM(name, cur) {
         <form id="console-type" class="toolbar" title="Le texte est tapé tel quel dans la VM, quel que soit votre clavier (AZERTY compris)"><input id="console-text" class="input" type="password" placeholder="Texte à taper dans la VM (mot de passe, commande…)" autocomplete="off" style="flex:1;max-width:360px;height:28px"><button type="button" class="btn sm" id="console-show">Afficher</button><label class="muted" style="font-size:12px;display:flex;align-items:center;gap:4px"><input type="checkbox" id="console-enter" checked>Entrée à la fin</label><button type="submit" class="btn sm">Taper</button></form>
         <div id="console-slot" style="height:480px;background:#000;border-radius:6px;overflow:hidden;border:1px solid #30363d"></div>
         <p class="muted" style="font-size:12px">Console noVNC relayée par le Server puis l'Agent, en TLS mutuel à travers WireGuard. Le VNC de la VM n'écoute que sur le nœud et n'est jamais exposé. Cliquez dans l'écran pour envoyer le clavier.</p>
+        <p style="font-size:13px;margin:8px 0 0">${v.account ? `Connexion : compte <b class="mono">${esc(v.account)}</b>, puis son mot de passe.` : "Connexion : compte du modèle (<span class=\"mono\">ubuntu</span> ou <span class=\"mono\">debian</span>), puis son mot de passe."}</p>
         <p class="muted" style="font-size:12px">La VM est en clavier américain (QWERTY) : avec un clavier AZERTY, tapez le mot de passe dans le champ « Texte à taper dans la VM », il arrive tel quel.</p>
         <p class="muted" style="font-size:12px">Pas de mot de passe pour vous connecter ? Arrêtez la VM, puis « Définir le mot de passe ».</p>`
       : `<div class="Box Box-body"><span class="muted">La VM est arrêtée. Démarrez-la pour ouvrir la console.</span>
@@ -639,7 +640,7 @@ async function refreshReal(name, node) {
   };
   let v = vm(key);
   if (!v) { v = { key, name, node: d.node, cpu: 1, ram: 1, disk: "?", ip: "—", real: true }; state.vms.push(v); }
-  Object.assign(v, { status: d.running ? "on" : "off", dirty: d.dirty, hypervisor: d.hypervisor, os: d.hypervisor === "simulation" ? "Disques qcow2 réels · hyperviseur simulé" : "KVM / libvirt" });
+  Object.assign(v, { status: d.running ? "on" : "off", dirty: d.dirty, account: d.account, hypervisor: d.hypervisor, os: d.hypervisor === "simulation" ? "Disques qcow2 réels · hyperviseur simulé" : "KVM / libvirt" });
 }
 async function loadReal() {
   try {
@@ -750,32 +751,38 @@ async function createVm(el, node) {
     const n = $("#m-node").value;
     $("#m-t").innerHTML = tplFor(n).map((t) => `<option value="${esc(t.name)}" ${t.name === el.dataset.template ? "selected" : ""}>${esc(t.label)}</option>`).join("") || "<option value=''>aucun modèle sur ce nœud</option>";
     $("#m-net").innerHTML = netFor(n).map((x) => `<option value="${esc(x.name)}">${esc(x.name)} · ${esc(x.mode)} · ${esc(x.cidr || "")}</option>`).join("") || "<option value=''>aucun réseau actif</option>";
+    account();
+  };
+  const account = () => {
+    const t = tplFor($("#m-node").value).find((x) => x.name === $("#m-t").value);
+    $("#m-acc").innerHTML = t && t.user ? `Compte de connexion : <b class="mono">${esc(t.user)}</b>` : "";
   };
   dialog("Nouvelle machine virtuelle", `<div class="field"><label>Nom</label><input class="input" id="m-n" value="vm-${state.vms.length + 1}"></div>
     <div class="field"><label>Nœud</label><select id="m-node">${nodes.map((n) => `<option ${n === node ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>
-    <div class="field"><label>Modèle</label><select id="m-t"></select></div>
+    <div class="field"><label>Modèle</label><select id="m-t"></select><div class="muted" id="m-acc" style="font-size:12px;margin-top:4px"></div></div>
     <div class="field"><label>Ressources</label><select id="m-r"><option value="1|1024" selected>1 vCPU · 1 Go</option><option value="1|2048">1 vCPU · 2 Go</option><option value="2|2048">2 vCPU · 2 Go</option><option value="2|4096">2 vCPU · 4 Go</option></select></div>
     <div class="field"><label>Disque (Go)</label><input class="input" id="m-d" type="number" min="4" max="200" value="10"></div>
     <div class="field"><label>Réseau</label><select id="m-net"></select></div>
     <div class="field"><label>Clé SSH publique (facultatif)</label><input class="input mono" id="m-k" placeholder="ssh-ed25519 AAAA… vous@poste"></div>
-    <div class="field"><label>Mot de passe du compte, pour la console (facultatif)</label><input class="input" id="m-p" type="password" autocomplete="new-password"></div>
+    <div class="field"><label>Mot de passe du compte (obligatoire, pour se connecter par la console)</label><input class="input" id="m-p" type="password" autocomplete="new-password"></div>
     <div class="field"><label>Confirmation du mot de passe</label><input class="input" id="m-p2" type="password" autocomplete="new-password"></div>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="m-s" checked> Démarrer la VM après la création</label>
     <div class="muted" style="font-size:12px;margin-top:8px">La VM est versionnée dès sa création (<span class="mono">vmgit init</span> automatique) ; son réseau est configuré par cloud-init.</div>`,
     `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Créer la VM</button>`);
-  fill(); $("#m-node").onchange = fill;
+  fill(); $("#m-node").onchange = fill; $("#m-t").onchange = account;
   $("#m-ok").onclick = async () => {
     const [vcpus, memory_mb] = $("#m-r").value.split("|").map(Number);
     const body = { name: $("#m-n").value.trim(), template: $("#m-t").value, vcpus, memory_mb, disk_gb: +$("#m-d").value, network: $("#m-net").value, ssh_key: $("#m-k").value.trim() || null, password: $("#m-p").value || null, start: $("#m-s").checked };
     const n = $("#m-node").value, t0 = performance.now();
     if (!body.template) { toast("Aucun modèle sur ce nœud.", true); return; }
+    if (!$("#m-p").value) { toast("Le mot de passe du compte est obligatoire : sans lui, impossible de se connecter par la console.", true); return; }
     if ($("#m-p").value !== $("#m-p2").value) { toast("Les deux mots de passe ne correspondent pas.", true); return; }
     closeDialog(); toast(`Création de ${body.name} sur ${n}… (jusqu'à une minute)`);
     try {
       const r = await api("POST", `/api/nodes/${encodeURIComponent(n)}/vms`, body);
       await refreshReal(body.name, n);
       log(n, body.name, `création depuis ${body.template}`, "OK", ((performance.now() - t0) / 1000).toFixed(1).replace(".", ",") + " s");
-      toast(`${body.name} créée et versionnée (commit ${r.commit.slice(0, 7)})${r.running ? ", démarrée" : ""}. Utilisateur : ${r.user || "par défaut"}${r.password ? ", mot de passe défini" : ""}.`);
+      toast(`${body.name} créée et versionnée (commit ${r.commit.slice(0, 7)})${r.running ? ", démarrée" : ""}. Compte de connexion : ${r.user || "par défaut"}${r.password ? ", mot de passe défini" : ""}.`);
       select({ type: "vm", name: `${n}/${body.name}` });
     } catch (e) { log(n, body.name, "création de VM", (e.status === 403 || e.status === 409 ? "Refusé : " : "Erreur : ") + e.message, "—"); toast(e.message, true); render(); }
   };

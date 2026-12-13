@@ -59,6 +59,7 @@ def list_templates(directory: Path) -> list[dict]:
             {
                 "name": meta.stem,
                 "label": data.get("label", meta.stem),
+                "user": data.get("user"),
                 "size": disks.info(image).virtual_size,
                 "file_size": image.stat().st_size,
                 "checksum": data.get("checksum"),
