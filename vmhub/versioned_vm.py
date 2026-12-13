@@ -269,7 +269,7 @@ class VersionedVM:
             # À partir d'ici, la VM écrit dans `new` : l'ancien disque actif ne bouge plus.
             _atomic_pointer(self._pointer(), new.name)
             obj = self.objects / f"{uuid.uuid4().hex}.qcow2"
-            if not _link_or_copy(active, obj):  # même fichier, sans copie : il devient le disque figé du commit
+            if not link_or_copy(active, obj):  # même fichier, sans copie : il devient le disque figé du commit
                 _atomic_pointer(_copy_marker(active), obj.name)  # copie : _normalize retrouvera l'objet ainsi
             disks.freeze(obj)
             commit = self.repo.create_commit(message, author=author, disk=obj.name)
@@ -398,7 +398,7 @@ def _copy_marker(disk: Path) -> Path:
     return disk.with_name(disk.name + ".objet")
 
 
-def _link_or_copy(src: Path, dst: Path) -> bool:
+def link_or_copy(src: Path, dst: Path) -> bool:
     """Lien physique (aucune copie) ; à défaut, copie. Renvoie True si c'est un lien.
 
     Pendant qu'une VM tourne, libvirt donne son disque à l'utilisateur de QEMU (libvirt-qemu) : le

@@ -20,7 +20,7 @@ from . import disks
 from .errors import CorruptObjectError, InvalidRefNameError, OperationRefusedError, RefNotFoundError, VMHubError
 from .hypervisor import SimulatedHypervisor
 from .repository import VMGIT_DIR, Repository
-from .versioned_vm import VersionedVM
+from .versioned_vm import VersionedVM, link_or_copy
 
 VM_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 OBJECT_NAME = re.compile(r"^[0-9a-f]{32}\.qcow2$")
@@ -296,7 +296,9 @@ class LocalNode:
             repo = Repository.init(root, new_name, hypervisor=src.repo.hypervisor_kind)
             try:
                 for c in reversed(src.repo.log(tip)):
-                    os.link(src.object_path(c.id), repo.git_dir / "objects" / c.disk)
+                    obj = repo.git_dir / "objects" / c.disk
+                    if not link_or_copy(src.object_path(c.id), obj):  # lien refusé (disque à libvirt-qemu)
+                        disks.freeze(obj)
                     repo.store_commit({"id": c.id, **c.payload()})
                 repo.update_branch("main", tip)
                 worktree = repo.git_dir / "worktree" / "main.qcow2"
