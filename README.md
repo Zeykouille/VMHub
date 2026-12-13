@@ -722,12 +722,12 @@ Les refus ont la même forme, avec `"result":"refusé"` et la raison (`"reason":
 
 ## 9. Tests
 
-**188 tests** (`pytest`), lancés par la CI GitHub Actions à chaque pull request :
+**219 tests** (`pytest`), lancés par la CI GitHub Actions à chaque pull request :
 
 | Job CI | Contenu |
 |---|---|
 | Lint (`ruff`) | Style et erreurs courantes |
-| Tests (Python 3.11, 3.12, 3.13) | Tous les tests sans KVM (179) : dépôt `.vmgit/`, chaînes qcow2 réelles avec l'hyperviseur simulé, CLI, Server (connexion, MFA, rôles, administration), API, Agent en **TLS mutuel réel** (enrôlement, refus), push / pull / fork entre deux Agents, stockage, réseaux, création de VM, supervision et alertes, console (relais WebSocket de bout en bout à travers un vrai Agent) |
+| Tests (Python 3.11, 3.12, 3.13) | Tous les tests sans KVM (210) : dépôt `.vmgit/`, chaînes qcow2 réelles avec l'hyperviseur simulé, CLI, Server (connexion, MFA, rôles, administration), API, Agent en **TLS mutuel réel** (enrôlement, refus), push / pull / fork entre deux Agents, stockage, réseaux, création de VM, supervision et alertes, console (relais WebSocket de bout en bout à travers un vrai Agent) |
 | Intégration libvirt (vraie VM KVM) | Tests avec un vrai libvirt et libguestfs sur le runner (ignorés ailleurs) : VM démarrée, commit à chaud, fork, diff sur un vrai système de fichiers ext4, réseau et pool réels |
 | Installation d'un nœud | `deploy/install.sh agent` sur une machine neuve, deuxième passage (mise à jour), puis une vraie VM versionnée et démarrée par l'utilisateur `vmhub` |
 
@@ -743,6 +743,21 @@ Les refus ont la même forme, avec `"result":"refusé"` et la raison (`"reason":
 **Tests d'erreurs** : référence corrompue dans `.vmgit/`, chaîne qcow2 invalide, checkout refusé avec changements non commités, droits insuffisants (journalisés), Agent injoignable, jeton d'enrôlement réutilisé, client sans certificat, modèle dont l'empreinte ne correspond pas, sous-réseau qui chevauche un réseau existant, création de VM qui échoue sans rien laisser.
 
 En plus de la CI, chaque fonctionnalité a été essayée sur `node-01` et `node-02` avant d'être déployée (voir les pull requests).
+
+**Tests de bout en bout du 13 décembre** (version rendue, Server → Agents en TLS mutuel, vrais hyperviseurs) :
+
+| Scénario | Résultat |
+|---|---|
+| Création d'une VM Debian 13 avec mot de passe | Prête en ~10 s, adresse IP en 11 s |
+| Connexion par la console avec un mot de passe contenant `a`, `z`, des chiffres et `!` (touches envoyées comme le champ « Texte à taper dans la VM ») | Connexion réussie, commande exécutée (capture de l'écran de la VM) |
+| `push` de `node-01` vers `node-02`, puis démarrage | IP obtenue en 11 s, même MAC (#63) |
+| `clone` de `node-01` vers `node-02` | IP obtenue en 11 s |
+| `checkout --force` sur la branche courante | Refusé sans `--force`, changements abandonnés avec |
+| Deux commits à chaud, arrêt, remise en forme, redémarrage | `fsck` vide ; fichiers écrits avant chaque commit présents dans la VM |
+| `fork`, VM d'origine et fork allumés ensemble | Deux adresses IP distinctes |
+| Suppression de VM | VM et dépôt retirés du nœud |
+
+Ces essais ont trouvé trois défauts invisibles pour la CI (qui tourne en root), corrigés avant le rendu : commit à chaud et `fork` refusés par les droits des disques libvirt (#87), même adresse IP pour une VM et son fork (#88).
 
 ---
 
@@ -812,7 +827,7 @@ Chaque membre écrit les tests et la documentation de son module.
 
 | Membre | Outils et modèles utilisés | Nombre | Rôle de chaque outil | Agents et sous-agents : missions | Nombre d'exécutions | Tokens consommés | Dépenses réelles | Dépenses estimées |
 |---|---|---|---|---|---|---|---|---|
-| *(membre 1)* | | | | | | | | |
+| *(membre 1)* | Claude Code, modèle Claude Opus 5.5 | 1 outil, 1 modèle | Développement (code et tests), administration des serveurs et des nœuds, déploiement, documentation | Aucun sous-agent lancé (travail direct dans chaque session) | 16 sessions (détail : [docs/journal-ia.md](docs/journal-ia.md)) | non disponible | *(à compléter : abonnement Claude)* | *(à compléter)* |
 | *(membre 2)* | | | | | | | | |
 | *(membre 3)* | | | | | | | | |
 | *(membre 4)* | | | | | | | | |
