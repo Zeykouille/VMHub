@@ -53,8 +53,8 @@ Adresse de l'interface : **https://vmhub.145-241-168-34.sslip.io** (serveur publ
 | 7 | 5:50 – 7:50 | Bastien | Démo : versioning | Navigateur : console et onglets de la VM |
 | 8 | 7:50 – 8:30 | Bastien | Erreur volontaire 1 : changements non commités | Navigateur (compte admin) |
 | 9 | 8:30 – 9:10 | Yanis | Erreur volontaire 2 : droits insuffisants | Fenêtre privée (lecteur), puis fenêtre admin |
-| 10 | 9:10 – 10:10 | Eliott | Démo : push vers node-02 et fork | Navigateur (compte admin) |
-| 11 | 10:10 – 10:40 | Alexis | Démo : réseaux et stockage | Navigateur : node-01 |
+| 10 | 9:10 – 10:20 | Eliott | Démo : push vers node-02 et fork | Navigateur (compte admin) |
+| 11 | 10:20 – 10:40 | Alexis | Démo : réseaux et stockage | Navigateur : node-01 |
 | 12 | 10:40 – 11:20 | Bastien | Tests | Terminal, puis un fichier de test |
 | 13 | 11:20 – 11:40 | Eliott | CI GitHub Actions | GitHub : onglet Actions |
 | 14 | 11:40 – 13:00 | Yanis | Difficultés et limites | README : section 10 |
@@ -267,11 +267,11 @@ Scènes par personne : Bastien 6, Alexis 3, Yanis 4, Eliott 3.
 
 → Fenêtre admin : Administration, Journal d'audit : la ligne « vm.suppression · refusé · yanis ».
 
-### Scène 10 — Démo : push vers node-02 et fork · Eliott · 1:00
+### Scène 10 — Démo : push vers node-02 et fork · Eliott · 1:10
 
 **À l'écran :** Navigateur (compte admin).
 
-🗣️ « Jusqu'ici, tout se passait sur un seul hyperviseur. Mais comme Git a ses dépôts distants, VMHub peut envoyer une VM d'un hyperviseur à un autre. On va pousser demo-web de node-01 vers node-02, puis en faire une copie instantanée. »
+🗣️ « Jusqu'ici, tout se passait sur un seul hyperviseur. Comme Git a ses dépôts distants, VMHub a ses remotes : on peut pousser une VM versionnée vers un autre hyperviseur. Attention, comme avec git push, on ne déplace pas la VM : on copie son historique. Après le push, elle existera sur node-01 et sur node-02. »
 
 🗣️ « Avant d'envoyer la VM, on enregistre dans un commit le changement laissé par l'erreur précédente : seul ce qui est commité part. »
 
@@ -281,15 +281,15 @@ Scènes par personne : Bastien 6, Alexis 3, Yanis 4, Eliott 3.
 
 → Bouton Push, destination node-02, branche main, « Envoyer ». (Premier envoi ≈ 1 min : accélérer au montage.)
 
-🗣️ « La VM est maintenant sur node-02. On la démarre : elle a gardé son adresse MAC, donc elle retrouve son réseau. »
+🗣️ « Dans l'arborescence, demo-web apparaît maintenant sous node-01 et sous node-02. C'est le même dépôt sur deux nœuds, comme un dépôt Git sur deux machines : même nom, même historique, et un prochain push n'enverra que les nouveaux commits. Pour déplacer une VM, il suffit de supprimer l'original après le push. On démarre celle de node-02 : elle a gardé son adresse MAC, donc elle retrouve son réseau. »
 
-→ Arborescence : node-02, demo-web, « Démarrer », onglet Résumé : l'IP apparaît.
+→ Montrer l'arborescence : demo-web sous node-01 et sous node-02. Puis node-02, demo-web, « Démarrer », onglet Résumé : l'IP apparaît.
 
-🗣️ « De retour sur node-01, on fait un fork : une copie de la VM. Elle est créée instantanément, parce qu'elle partage les disques figés au lieu de les copier. Elle reçoit sa propre adresse MAC, donc sa propre IP. »
+🗣️ « Le fork, c'est différent : on crée une nouvelle VM, indépendante, avec un autre nom, sur le même nœud. De retour sur node-01, on fait un fork de demo-web. Il est créé instantanément, parce qu'il partage les disques figés au lieu de les copier. Il reçoit sa propre adresse MAC, donc sa propre IP. »
 
 → demo-web de node-01, « Fork », nom demo-web-copie, « Créer le fork ».
 
-### Scène 11 — Démo : réseaux et stockage · Alexis · 0:30
+### Scène 11 — Démo : réseaux et stockage · Alexis · 0:20
 
 **À l'écran :** Navigateur : node-01.
 
