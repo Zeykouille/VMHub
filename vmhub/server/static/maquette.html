@@ -487,7 +487,16 @@ function viewVM(name, cur) {
     <button class="btn primary" data-act="commit">${ic("commit")}Commit</button>
     <div class="spacer"></div><button class="btn danger" data-act="delete">${ic("trash")}Supprimer</button>
   </div>`;
-  if (cur === "Résumé") {
+  if (cur === "Résumé" && v.real) {
+    /* vraie VM : uniquement des valeurs mesurées (Agent), jamais de valeur d'exemple */
+    const sha = r ? r.branches[head] || (r.commits[0] && r.commits[0].id) : null;
+    const c = sha && r.commits.find((x) => x.id === sha);
+    const ip = v.status !== "on" ? "—" : v.ip && v.ip !== "—" ? v.ip : '<span class="muted">en attente (DHCP)…</span>';
+    const cpuNow = v.load == null ? "" : `<div style="font-size:20px;font-weight:600">${Math.round(v.load)} %</div>`;
+    h += `<div class="grid"><div class="Box"><div class="Box-header"><h2 style="font-size:14px">À propos</h2></div><div class="Box-body kv"><div>État</div><div>${v.status === "on" ? "en marche" : "arrêtée"}</div><div>Nœud</div><div>${esc(v.node)}</div><div>Adresse IP</div><div class="mono">${ip}</div><div>Branche</div><div>${esc(head || "HEAD détaché")}</div><div>Dernier commit</div><div style="min-width:0">${sha ? `<span class="sha" title="${esc(sha)}">${esc(sha.slice(0, 12))}</span>${c ? `<div class="muted" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(c.msg)}">${esc(c.msg)}</div>` : ""}` : "—"}</div></div></div>
+    <div class="Box"><div class="Box-header"><h2 style="font-size:14px">CPU</h2></div><div class="Box-body">${v.status === "on" ? cpuNow + spark(name, 80, v.cpuHist || []) : '<span class="muted">VM arrêtée</span>'}</div></div>
+    <div class="Box"><div class="Box-header"><h2 style="font-size:14px">Ressources</h2></div><div class="Box-body kv"><div>Processeur</div><div>${v.cpu} vCPU</div><div>Mémoire</div><div>${v.ram} Go</div></div></div></div>`;
+  } else if (cur === "Résumé") {
     h += `<div class="grid"><div class="Box"><div class="Box-header"><h2 style="font-size:14px">À propos</h2></div><div class="Box-body kv"><div>État</div><div>${v.status === "on" ? "en marche depuis 2 h 14" : "arrêtée"}</div><div>Nœud</div><div>${v.node}</div><div>Adresse IP</div><div>${v.ip}</div><div>Branche</div><div>${head}</div><div>Dernier commit</div><div class="sha">${r ? r.branches[head] : "5d81aa40"}</div></div></div>
     <div class="Box"><div class="Box-header"><h2 style="font-size:14px">CPU</h2></div><div class="Box-body">${v.status === "on" ? spark(name) : '<span class="muted">VM arrêtée</span>'}</div></div>
     <div class="Box"><div class="Box-header"><h2 style="font-size:14px">Ressources</h2></div><div class="Box-body">${v.cpu} vCPU<br>Mémoire · ${v.ram} Go${progress(v.status === "on" ? 46 : 0)}Disque · ${v.disk} Go${progress(31)}</div></div></div>`;
@@ -687,11 +696,15 @@ async function pollStats() {
       if (last.disk >= d.disk_threshold && !node.diskWarned) { node.diskWarned = true; toast(`Alerte : disque de ${n.name} à ${last.disk} %.`, true); }
       for (const m of st.vms || []) {
         const v = state.vms.find((x) => x.node === n.name && x.name === m.name);
-        if (v) Object.assign(v, { status: m.running ? "on" : "off", ip: m.ip || "—", ...(m.vcpus ? { cpu: m.vcpus } : {}), ...(m.memory ? { ram: go(m.memory) } : {}), load: m.cpu_percent });
+        if (v) {
+          Object.assign(v, { status: m.running ? "on" : "off", ip: m.ip || "—", ...(m.vcpus ? { cpu: m.vcpus } : {}), ...(m.memory ? { ram: go(m.memory) } : {}), load: m.cpu_percent });
+          v.cpuHist = m.running ? [...(v.cpuHist || []), m.cpu_percent].slice(-30) : [];  // courbe CPU : ~5 min de relevés
+        }
       }
     }
     const t = state.sel.type, tab = state.tab[t] || "Résumé";
-    if (!$("#overlay").classList.contains("open") && (t === "datacenter" || (t === "node" && ["Résumé", "Machines virtuelles"].includes(tab)))) render();
+    // vues qui n'affichent que des mesures : redessinées à chaque relevé (pas la console ni le graphe des versions)
+    if (!$("#overlay").classList.contains("open") && (t === "datacenter" || (t === "node" && ["Résumé", "Machines virtuelles"].includes(tab)) || (t === "vm" && tab === "Résumé"))) render();
   } catch (e) { /* le prochain relevé réessaiera */ }
 }
 function startStats() { if (!statsTimer) { pollStats(); statsTimer = setInterval(pollStats, 10000); } }
