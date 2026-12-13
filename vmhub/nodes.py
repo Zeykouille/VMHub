@@ -332,6 +332,10 @@ class LocalNode:
     def set_network_active(self, name: str, active: bool) -> dict:
         return {"node": self.name, **self.resources.set_network_active(name, active)}
 
+    def delete_network(self, name: str) -> dict:
+        # avec libvirt, la suppression est refusée tant qu'une VM (même arrêtée) est branchée sur ce réseau
+        return {"node": self.name, **self.resources.delete_network(name)}
+
     def list_pools(self) -> list[dict]:
         return [{"node": self.name, **p} for p in self.resources.list_pools()]
 

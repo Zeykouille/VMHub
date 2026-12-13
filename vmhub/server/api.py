@@ -669,6 +669,10 @@ def install_api(
     def stop_network(request: Request, node: str, name: str):
         return admin_action(request, "reseau.arret", node, name, lambda n: n.set_network_active(name, False))
 
+    @app.delete("/api/nodes/{node}/networks/{name}")
+    def delete_network(request: Request, node: str, name: str):
+        return admin_action(request, "reseau.suppression", node, name, lambda n: n.delete_network(name))
+
     @app.get("/api/storage")
     def list_pools(request: Request):
         _, err = auth(request, "lecteur", "api.storage")

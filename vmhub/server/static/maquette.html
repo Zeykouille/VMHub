@@ -471,7 +471,7 @@ function poolTable(list) {
 }
 function netTable(list) {
   return `<div class="toolbar"><button class="btn" data-act="net">${ic("plus")}Nouveau réseau</button></div><table class="tbl"><thead><tr><th>Nœud</th><th>Réseau</th><th>Mode</th><th>Plage</th><th>État</th><th></th></tr></thead><tbody>${list.map((x) =>
-    `<tr><td>${esc(x.node)}</td><td><b>${esc(x.name)}</b>${x.bridge ? ` <span class="muted mono" style="font-size:12px">${esc(x.bridge)}</span>` : ""}</td><td>${esc(x.mode)}</td><td class="mono">${esc(x.cidr || "—")}</td><td><span class="Label ${x.active ? "success" : ""}">${x.active ? "actif" : "arrêté"}</span></td><td style="text-align:right"><button class="btn sm" data-act="nettoggle" data-net="${esc(x.node)}|${esc(x.name)}">${x.active ? "Arrêter" : "Démarrer"}</button></td></tr>`).join("") || '<tr><td colspan="6" class="muted">Aucun réseau.</td></tr>'}</tbody></table>`;
+    `<tr><td>${esc(x.node)}</td><td><b>${esc(x.name)}</b>${x.bridge ? ` <span class="muted mono" style="font-size:12px">${esc(x.bridge)}</span>` : ""}</td><td>${esc(x.mode)}</td><td class="mono">${esc(x.cidr || "—")}</td><td><span class="Label ${x.active ? "success" : ""}">${x.active ? "actif" : "arrêté"}</span></td><td style="text-align:right;white-space:nowrap"><button class="btn sm" data-act="nettoggle" data-net="${esc(x.node)}|${esc(x.name)}">${x.active ? "Arrêter" : "Démarrer"}</button>${x.name === "default" ? "" : ` <button class="btn sm danger" data-act="netdelete" data-net="${esc(x.node)}|${esc(x.name)}" title="Supprimer ce réseau">${ic("trash")}Supprimer</button>`}</td></tr>`).join("") || '<tr><td colspan="6" class="muted">Aucun réseau.</td></tr>'}</tbody></table>`;
 }
 
 function viewVM(name, cur) {
@@ -736,6 +736,15 @@ async function resourceAct(a, el, node) {
       `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Créer le réseau</button>`);
     $("#m-ok").onclick = async () => { const name = $("#m-n").value.trim(), n = $("#m-node").value, mode = $("#m-mode").value, cidr = $("#m-cidr").value.trim(); closeDialog();
       try { await api("POST", `/api/nodes/${encodeURIComponent(n)}/networks`, { name, mode, cidr }); log(n, name, "création du réseau", "OK", secs()); toast(`Réseau ${name} (${cidr}) créé et démarré sur ${n}.`); await refresh(); } catch (e) { fail(n, name, "création du réseau", e); } };
+  } else if (a === "netdelete") {
+    const [n, name] = el.dataset.net.split("|");
+    dialog(`Supprimer le réseau ${esc(name)}`, `<p style="margin-top:0">Le réseau <b>${esc(name)}</b> de <b>${esc(n)}</b> sera arrêté puis <b>supprimé définitivement</b>. C'est refusé tant qu'une VM, même arrêtée, y est branchée.</p>
+      <div class="field"><label>Tapez <b>${esc(name)}</b> pour confirmer</label><input class="input" id="m-name" autocomplete="off"></div>`,
+      `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn danger" id="m-ok" disabled>Supprimer le réseau</button>`);
+    $("#m-name").oninput = (e) => { $("#m-ok").disabled = e.target.value.trim() !== name; };
+    $("#m-ok").onclick = async () => { closeDialog();
+      try { await api("DELETE", `/api/nodes/${encodeURIComponent(n)}/networks/${encodeURIComponent(name)}`); log(n, name, "suppression du réseau", "OK", secs()); toast(`Réseau ${name} supprimé de ${n}.`); await refresh(); }
+      catch (e) { fail(n, name, "suppression du réseau", e); } };
   } else if (a === "nettoggle") {
     const [n, name] = el.dataset.net.split("|"), x = state.nets.find((y) => y.node === n && y.name === name), verb = x.active ? "stop" : "start";
     try { await api("POST", `/api/nodes/${encodeURIComponent(n)}/networks/${encodeURIComponent(name)}/${verb}`); log(n, name, verb === "stop" ? "arrêt du réseau" : "démarrage du réseau", "OK", secs()); toast(`Réseau ${name} ${verb === "stop" ? "arrêté" : "démarré"}.`); await refresh(); }
@@ -1134,8 +1143,8 @@ async function adminAct(a, el) {
 // ------------------------------------------------------------------ actions
 function act(a, el) {
   const s = state.sel, v = s.type === "vm" ? vm(s.name) : null, node = v ? v.node : s.name || "—", target = v ? v.name : node;
-  const label = { start: "démarrer", stop: "arrêter", reboot: "redémarrer", commit: "commit", fork: "fork", delete: "supprimer la VM", create: "créer une VM", pool: "créer un pool", net: "créer un réseau", nettoggle: "démarrer / arrêter un réseau", branch: "créer une branche", checkout: "checkout", push: "push", clone: "cloner", tag: "poser un tag", enroll: "ajouter un nœud" }[a] || a;
-  const permKey = { push: "fork", clone: "fork", tag: "branch", nettoggle: "net", enroll: "create" }[a] || a;
+  const label = { start: "démarrer", stop: "arrêter", reboot: "redémarrer", commit: "commit", fork: "fork", delete: "supprimer la VM", create: "créer une VM", pool: "créer un pool", net: "créer un réseau", nettoggle: "démarrer / arrêter un réseau", netdelete: "supprimer un réseau", branch: "créer une branche", checkout: "checkout", push: "push", clone: "cloner", tag: "poser un tag", enroll: "ajouter un nœud" }[a] || a;
+  const permKey = { push: "fork", clone: "fork", tag: "branch", nettoggle: "net", netdelete: "net", enroll: "create" }[a] || a;
   if (a.startsWith("adm-")) return adminAct(a, el);
   if (a === "menu") { state.menu = !state.menu; render(); return; }
   state.menu = false;
@@ -1145,8 +1154,8 @@ function act(a, el) {
     const n = realNode(el.dataset.node) ? el.dataset.node : realNode(node) ? node : Object.keys(state.nodes).find(realNode);
     if (realNode(n)) return createVm(el, n);
   }
-  if (["pool", "net", "nettoggle", "volumes"].includes(a) && REAL.on) {
-    const n = a === "nettoggle" ? el.dataset.net.split("|")[0] : a === "volumes" ? el.dataset.pool.split("|")[0] : (realNode(node) ? node : Object.keys(state.nodes).find(realNode));
+  if (["pool", "net", "nettoggle", "netdelete", "volumes"].includes(a) && REAL.on) {
+    const n = a === "nettoggle" || a === "netdelete" ? el.dataset.net.split("|")[0] : a === "volumes" ? el.dataset.pool.split("|")[0] : (realNode(node) ? node : Object.keys(state.nodes).find(realNode));
     if (realNode(n)) return resourceAct(a, el, n);
   }
   if (a === "noop") return toast("Fonction prévue dans la vraie version.");
@@ -1201,6 +1210,8 @@ function act(a, el) {
       `<button class="btn" onclick="closeDialog()">Annuler</button><button class="btn primary" id="m-ok">Créer la VM</button>`);
     $("#m-ok").onclick = () => { const [c, r] = $("#m-r").value.split("|"), n = $("#m-n").value.trim(); if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(n) || vm(n)) { toast("Nom invalide ou déjà utilisé.", true); return; }
       state.vms.push({ name: n, node: $("#m-node").value, status: "off", cpu: +c, ram: +r, disk: 10, ip: "—", os: $("#m-t").value, dirty: false }); closeDialog(); log($("#m-node").value, n, "création depuis " + $("#m-t").value, "OK", "6,4 s"); select({ type: "vm", name: n }); };
+  } else if (a === "netdelete") {
+    const [nn, name] = el.dataset.net.split("|"); state.nets = state.nets.filter((y) => !(y.node === nn && y.name === name)); log(nn, name, "suppression du réseau", "OK", "0,4 s"); toast(`Réseau ${name} supprimé (maquette).`); render();
   } else if (a === "nettoggle") {
     const [nn, name] = el.dataset.net.split("|"), x = state.nets.find((y) => y.node === nn && y.name === name); x.active = !x.active; log(nn, name, x.active ? "démarrage du réseau" : "arrêt du réseau", "OK", "0,4 s"); render();
   } else { log(node, target, label, "OK", "0,5 s"); toast(`${label} : OK (simulé).`); }

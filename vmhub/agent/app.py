@@ -259,6 +259,10 @@ def create_agent_app(node: LocalNode) -> FastAPI:
     def stop_network(name: str):
         return run(lambda: node.set_network_active(name, False))
 
+    @app.delete(f"{p}/networks/{{name}}")
+    def delete_network(name: str):
+        return run(lambda: node.delete_network(name))
+
     @app.get(f"{p}/pools")
     def pools():
         return run(lambda: {"pools": node.list_pools()})

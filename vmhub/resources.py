@@ -57,6 +57,16 @@ def pools_dir() -> Path:
     return Path(os.environ.get("VMHUB_POOLS_DIR", POOLS_DIR))
 
 
+def _refuse_delete(name: str, users: list[str]) -> None:
+    if name == "default":
+        raise OperationRefusedError("le réseau « default » est celui des VM par défaut : il ne peut pas être supprimé")
+    if users:
+        raise OperationRefusedError(
+            f"le réseau « {name} » est utilisé par des VM ({', '.join(sorted(users))}) : "
+            "supprimez-les ou changez leur réseau d'abord"
+        )
+
+
 def _overlap(cidr: str, networks: list[dict]) -> None:
     new = ipaddress.IPv4Network(cidr)
     for n in networks:
@@ -128,6 +138,16 @@ class SimulatedResources:
         state["networks"][name]["active"] = active
         self._save(state)
         return next(n for n in self.list_networks() if n["name"] == name)
+
+    def delete_network(self, name: str, users: list[str] | None = None) -> dict:
+        """Supprime le réseau (`users` : VM branchées dessus, qui empêchent la suppression)."""
+        state = self._load()
+        if name not in state["networks"]:
+            raise RefNotFoundError(f"réseau inconnu : « {name} »")
+        _refuse_delete(name, users or [])
+        del state["networks"][name]
+        self._save(state)
+        return {"name": name, "deleted": True}
 
     def list_pools(self) -> list[dict]:
         out = []
@@ -263,6 +283,26 @@ class LibvirtResources:  # pragma: no cover - testé dans le job CI « libvirt �
             if any(s.get("network") == name for s in root.findall("./devices/interface/source")):
                 out.append(dom.name())
         return out
+
+    def _all_users(self, name: str) -> list[str]:
+        """Toutes les VM (en marche ou non) dont une interface est branchée sur ce réseau."""
+        out = []
+        for dom in self._conn.listAllDomains(0):
+            root = ET.fromstring(dom.XMLDesc(0))
+            if any(s.get("network") == name for s in root.findall("./devices/interface/source")):
+                out.append(dom.name())
+        return out
+
+    def delete_network(self, name: str, users: list[str] | None = None) -> dict:
+        net = self._network(name)
+        _refuse_delete(name, self._all_users(name))
+        try:
+            if net.isActive():
+                net.destroy()
+            net.undefine()
+        except self._lv.libvirtError as exc:
+            raise self._fail(f"suppression du réseau « {name} » impossible", exc) from exc
+        return {"name": name, "deleted": True}
 
     def set_network_active(self, name: str, active: bool) -> dict:
         net = self._network(name)
