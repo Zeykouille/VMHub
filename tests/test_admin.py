@@ -175,9 +175,10 @@ def test_suppression_de_compte(admin, app, settings):
     assert bob.post("/login", data={"username": "bob", "password": PASSWORD}).status_code == 401
     assert "bob" not in [u["username"] for u in admin.get("/api/admin/users").json()["users"]]
     assert admin.delete("/api/admin/users/bob", headers=ORIGIN).status_code == 404
-    assert audit(settings)[-1]["action"] == "admin.compte.suppression"
+    assert any(e["action"] == "admin.compte.suppression" and e["target"] == "bob" for e in audit(settings))
     # le nom est de nouveau libre
-    assert admin.post("/api/admin/users", json={"username": "bob", "role": "lecteur"}, headers=ORIGIN).status_code == 200
+    r = admin.post("/api/admin/users", json={"username": "bob", "role": "lecteur"}, headers=ORIGIN)
+    assert r.status_code == 200
 
 
 def test_suppression_garde_fous(admin, app, settings):
