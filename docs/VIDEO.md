@@ -22,9 +22,19 @@ Un texte par personne (format Word) est généré à partir de ce script : le sc
 | ☐ | Rien qui s'appelle demo-web sur les deux nœuds | Sinon le supprimer (voir « Remise à zéro ») |
 | ☐ | Comptes bastien (admin) et yanis (lecteur) prêts | Codes TOTP sur les téléphones |
 | ☐ | Deux navigateurs | Un normal (admin) et une fenêtre privée (lecteur, pour l'erreur 2) ; plein écran, zoom 125 %, notifications coupées |
-| ☐ | Un terminal agrandi (police ≥ 16 pt) connecté à node-01 | ssh bastien@<IP de node-01> (IP : (Get-VMNetworkAdapter -VMName node-01).IPAddresses dans PowerShell), puis cd ~/vmhub-tests. Pour la scène 12 |
+| ☐ | Un terminal PowerShell agrandi (Ctrl + molette), connecté à node-01 en SSH, pour la scène 12 | Coller dans PowerShell (retrouve l'IP de node-01 et s'y connecte, sans mot de passe) : $ip = (Get-VMNetworkAdapter -VMName node-01).IPAddresses \| Where-Object { $_ -match '^\d+\.' } \| Select-Object -First 1; ssh bastien@$ip  Puis : cd ~/vmhub-tests. Le faire avant d'enregistrer : la commande affiche l'IP. |
 | ☐ | Mot de passe de démonstration prêt | Ex. Demo-2026! : il est visible à l'écran dans la console |
 | ☐ | Tag demo-propre posé juste avant le tournage | git fetch origin && git tag demo-propre origin/main && git push origin demo-propre |
+
+Connexion SSH à node-01 depuis PowerShell (pour la scène 12) : la commande retrouve l'IP de node-01, qui change à chaque démarrage.
+
+```powershell
+$ip = (Get-VMNetworkAdapter -VMName node-01).IPAddresses | Where-Object { $_ -match '^\d+\.' } | Select-Object -First 1; ssh bastien@$ip
+```
+
+```bash
+cd ~/vmhub-tests
+```
 
 Adresse de l'interface : **https://vmhub.145-241-168-34.sslip.io** (serveur public, sans KVM ; les VM tournent sur node-01 et node-02).
 
@@ -295,7 +305,7 @@ Scènes par personne : Bastien 6, Alexis 3, Yanis 4, Eliott 3.
 
 🗣️ « Je lance la suite de tests : 240 tests, qui couvrent le cœur vmgit, l'API, les droits, et surtout les cas d'erreur. 234 passent ici ; les 6 autres demandent un vrai libvirt et tournent dans un job dédié de la CI. »
 
-→ Terminal connecté à node-01 : cd ~/vmhub-tests && .venv/bin/pytest -q  (≈ 1 min 30, accélérer au montage) : 234 réussis, 6 ignorés.
+→ Terminal PowerShell déjà connecté à node-01 (voir la préparation), dans ~/vmhub-tests : taper .venv/bin/pytest -q  (≈ 1 min 30, accélérer au montage) : 234 réussis, 6 ignorés. Si la connexion a été perdue, recoller la commande SSH de la préparation, puis cd ~/vmhub-tests.
 
 🗣️ « Voici un exemple de test d'erreur : on vérifie que le diff ne montre jamais le contenu d'un fichier sensible. »
 
