@@ -25,6 +25,13 @@ MODES = {"nat": "NAT", "isole": "isolé"}
 POOLS_DIR = "/var/lib/libvirt/pools"
 
 
+# Adresse IP attribuée selon l'adresse MAC, et non selon l'identifiant DHCP de l'invité : un systemd
+# récent le dérive de /etc/machine-id, identique dans une VM et ses forks, qui recevaient alors la même
+# adresse (conflit). VMHub renouvelle la MAC d'un fork et la garde lors d'un push : l'IP suit la MAC.
+DNSMASQ_NS = "http://libvirt.org/schemas/network/dnsmasq/1.0"
+DHCP_BY_MAC = "<dnsmasq:options><dnsmasq:option value='dhcp-ignore-clid'/></dnsmasq:options>"
+
+
 class ResourceError(VMHubError):
     code = "libvirt"
 
@@ -229,9 +236,9 @@ class LibvirtResources:  # pragma: no cover - testé dans le job CI « libvirt �
         hosts = list(net.hosts())
         forward = "<forward mode='nat'/>" if mode == "nat" else ""
         xml = (
-            f"<network><name>{escape(name)}</name>{forward}<bridge stp='on' delay='0'/>"
+            f"<network xmlns:dnsmasq='{DNSMASQ_NS}'><name>{escape(name)}</name>{forward}<bridge stp='on' delay='0'/>"
             f"<ip address='{hosts[0]}' prefix='{net.prefixlen}'>"
-            f"<dhcp><range start='{hosts[1]}' end='{hosts[-1]}'/></dhcp></ip></network>"
+            f"<dhcp><range start='{hosts[1]}' end='{hosts[-1]}'/></dhcp></ip>{DHCP_BY_MAC}</network>"
         )
         try:
             obj = self._conn.networkDefineXML(xml)
