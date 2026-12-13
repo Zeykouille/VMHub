@@ -43,6 +43,8 @@ def test_creation_versionnee(node, tmp_path):
     assert r["name"] == "web-1" and r["branch"] == "main" and r["dirty"] is False and r["running"] is False
     assert r["template"] == "mini" and r["user"] == "ubuntu" and len(r["commit"]) == 64
     assert node.vm_names() == ["web-1"]
+    # compte de connexion du modèle, retenu dans le dépôt et renvoyé avec l'état de la VM
+    assert node.summary("web-1")["account"] == "ubuntu"
     vmv = node.vm("web-1")
     assert disks.info(vmv.object_path(r["commit"])).virtual_size == 3 << 30  # disque agrandi
     assert disks.info(vmv.active_disk()).backing is not None  # disque actif posé sur le commit initial
@@ -161,14 +163,19 @@ def test_modele_rejete_si_empreinte_differente(tmp_path, monkeypatch):
 def test_api_creation_et_suppression(settings):  # noqa: F811
     add_template(settings.data_dir)
     lecteur = client_as(settings, "lecteur", username="lea")
-    assert [t["name"] for t in lecteur.get("/api/templates").json()["templates"]] == ["mini"]
-    body = {"name": "web-1", "template": "mini", "disk_gb": 2}
+    assert [(t["name"], t["user"]) for t in lecteur.get("/api/templates").json()["templates"]] == [("mini", "ubuntu")]
+    body = {"name": "web-1", "template": "mini", "disk_gb": 2, "password": "Azerty-12!"}
     assert lecteur.post("/api/nodes/srv-test/vms", json=body, headers=ORIGIN).status_code == 403
     dev = client_as(settings, "dev", username="dan")
     assert dev.post("/api/nodes/srv-test/vms", json=body, headers=ORIGIN).status_code == 403
     admin = client_as(settings, "admin")
+    # mot de passe obligatoire : sans lui, pas de connexion possible par la console
+    for missing in ({k: v for k, v in body.items() if k != "password"}, {**body, "password": ""}):
+        r = admin.post("/api/nodes/srv-test/vms", json=missing, headers=ORIGIN)
+        assert r.status_code == 400 and "obligatoire" in r.json()["error"]["message"]
     r = admin.post("/api/nodes/srv-test/vms", json=body, headers=ORIGIN)
-    assert r.status_code == 200 and r.json()["name"] == "web-1"
+    assert r.status_code == 200 and r.json()["name"] == "web-1" and r.json()["password"] is True
+    assert r.json()["account"] == "ubuntu"
     assert "web-1" in [v["name"] for v in admin.get("/api/vms").json()["vms"]]
     assert admin.post("/api/nodes/srv-test/vms", json=body, headers=ORIGIN).status_code == 409
     assert dev.delete("/api/nodes/srv-test/vms/web-1", headers=ORIGIN).status_code == 403

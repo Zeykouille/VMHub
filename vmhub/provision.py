@@ -215,6 +215,8 @@ def create_vm(
             hv.define_xml(domain_xml(name, vcpus, memory_mb, disk, network))
             defined = True
         vmv, first = VersionedVM.init(node.repos_dir / name, name, author, hypervisor=node.hypervisor, disk=disk)
+        if meta.get("user"):
+            vmv.repo.set_account(meta["user"])  # affiché dans l'interface (connexion par la console)
     except BaseException:
         if defined:
             try:
@@ -264,6 +266,7 @@ def set_vm_password(node, name: str, password_hash: str, author: str, user: str 
         vmv._ensure_stopped("changement de mot de passe")
         vmv._normalize()
         extra["account"] = account = write_password(vmv.active_disk(), user, password_hash)
+        vmv.repo.set_account(account)
     return {**node.summary(name), "account": account}
 
 
