@@ -808,12 +808,14 @@ Le déroulé minuté de la vidéo est dans **[docs/VIDEO.md](docs/VIDEO.md)** :
 
 ## 12. Équipe et contributions
 
-| Membre | Contribution |
-|---|---|
-| **Bastien** (`Zeykouille`) | Conception et architecture ; code et tests de tout le dépôt (cœur `vmgit`, VMHub Server et interface, VMHub Agent, remotes, console, supervision, création de VM) ; infrastructure (serveur Oracle, WireGuard, `node-01` et `node-02`) ; déploiements ; documentation ; tests de bout en bout du 13 décembre. Tous les commits et les pull requests du dépôt viennent de son compte. |
-| **Yanis** | *(à compléter par Yanis : ce qu'il a réellement fait — vidéo, relecture, essais, documentation…)* |
-| **Alexis** | *(à compléter par Alexis)* |
-| **Eliott** | *(à compléter par Eliott)* |
+Le projet a été réalisé par les quatre membres ensemble, en travaillant sur le même poste : cœur `vmgit`, VMHub Server et interface, VMHub Agent, remotes, console, supervision, création de VM, infrastructure, déploiements, documentation et tests. Les commits et les pull requests ont été poussés depuis le compte de Bastien ; chaque commit nomme les autres membres en co-auteurs (lignes `Co-authored-by`), et GitHub les compte dans les contributions de chacun.
+
+| Membre | Compte GitHub | Part plus personnelle |
+|---|---|---|
+| **Bastien** | `Zeykouille` | Compte qui pousse les commits et fusionne les pull requests ; infrastructure (serveur Oracle, WireGuard, `node-01` et `node-02`) et déploiements ; tests de bout en bout du 13 décembre. |
+| **Yanis** | `Yns-09` | *(à compléter par Yanis)* |
+| **Alexis** | `AlexisPro91` | *(à compléter par Alexis)* |
+| **Eliott** | `Kenyadu92` | *(à compléter par Eliott)* |
 
 Chaque membre prend la parole dans la vidéo (voir [docs/VIDEO.md](docs/VIDEO.md)).
 
